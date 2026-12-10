@@ -1,0 +1,9 @@
+# Optional: local audio transcription/alignment (large CPU-only ML stack).
+# Pin the matching CPU wheels first so pip doesn't select the CUDA build and
+# pull hundreds of MB of NVIDIA runtime packages onto CPU-only installs.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+torchaudio==2.8.0+cpu
+whisperx
+demucs
+soundfile

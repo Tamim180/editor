@@ -11,16 +11,17 @@ Tries, in order:
      with its own word-by-word endpoint. Only used as a word-level attempt;
      if it doesn't have word-level timing for the song either, we move on
      rather than using any line-level data it might also offer.
-  3. Local generation (word-by-word, last resort) - downloads the song's
-     audio via yt-dlp, then runs `generate_lrc.py`'s WhisperX + Demucs
-     pipeline to forced-align word timings straight from the audio. This
-     is the slowest step by far (can take several minutes on CPU), which
-     is exactly why it's last - Apple Music/LRCMux are tried first since
-     they're near-instant when they have the song.
+  3. LRCLIB + local alignment - gets the existing lyric text, downloads
+     audio via yt-dlp, then uses WhisperX to align those known words to it.
+     It does not transcribe or invent replacement lyrics.
 
-There is no line-level fallback (LRCLIB) anymore - every source in this
-chain is word-by-word, or nothing. If all three fail, fetch_lyrics()
-returns (None, None) and the caller should prompt for a local .lrc file.
+This fallback chain is used by song-title/artist lookup. The separate
+YouTube-link workflow deliberately skips Apple Music and LRCMux: it gets
+line lyrics from LRCLIB, downloads the selected video's audio, and aligns
+the known words to that audio.
+
+If the title/artist lookup sources fail, fetch_lyrics() returns (None, None)
+and the caller should prompt for a local .lrc file.
 
 NOTE on accuracy of this file: `lrxy`'s internal Apple Music provider and
 LRCMux's native word-by-word endpoint are NOT officially documented, so
@@ -37,12 +38,14 @@ from pathlib import Path
 
 import requests
 
+from romanize import romanize_lrc
+
 LRCMUX_WORD_URL = "https://api.lrcmux.dev/v2/lyrics"  # best-effort: native word-by-word endpoint
 
 
 def _write_lrc(path, text):
     with open(path, "w", encoding="utf-8") as f:
-        f.write(text)
+        f.write(romanize_lrc(text))
 
 
 def fetch_lrcmux(title, artist):
@@ -196,7 +199,7 @@ def fetch_apple_music(title, artist):
     return lyric_text, is_word_synced
 
 
-def _download_audio_ytdlp(title, artist, out_dir):
+def _download_audio_ytdlp(title, artist, out_dir, progress_callback=None):
     """
     Downloads the song's audio (best-effort top search match) as a single
     .m4a file via yt-dlp. Returns its Path, or None on any failure - never
@@ -219,6 +222,17 @@ def _download_audio_ytdlp(title, artist, out_dir):
         "default_search": "ytsearch1",
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}],
     }
+    if progress_callback:
+        def progress_hook(data):
+            status = data.get("status")
+            if status == "downloading":
+                total = data.get("total_bytes") or data.get("total_bytes_estimate")
+                downloaded = data.get("downloaded_bytes", 0)
+                pct = int(100 * downloaded / total) if total else -1
+                progress_callback("Downloading audio", pct)
+            elif status == "finished":
+                progress_callback("Download complete; converting audio", -1)
+        ydl_opts["progress_hooks"] = [progress_hook]
     query = f"{artist} {title} audio"
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -234,13 +248,39 @@ def _download_audio_ytdlp(title, artist, out_dir):
     return None
 
 
-def fetch_local_generate(title, artist, save_dir=None, model="small"):
+def fetch_lrclib_lyrics(title, artist, progress_callback=None):
+    """Get LRCLIB lyrics as plain lines, preferring its synced result."""
+    if progress_callback:
+        progress_callback("Looking up line-by-line lyrics on LRCLIB", -1)
+    try:
+        resp = requests.get("https://lrclib.net/api/search",
+                            params={"track_name": title, "artist_name": artist}, timeout=10)
+        resp.raise_for_status()
+        for item in resp.json():
+            raw = item.get("syncedLyrics") or item.get("plainLyrics")
+            if not raw:
+                continue
+            lines = []
+            for line in raw.splitlines():
+                # Drop LRC metadata and both line/word timestamps, preserving
+                # the source's line breaks for WhisperX's forced aligner.
+                line = re.sub(r"\[[A-Za-z]{2,}:.*?\]", " ", line)
+                line = re.sub(r"\[\d+:\d+(?:\.\d+)?\]|<\d+:\d+(?:\.\d+)?>", " ", line)
+                line = re.sub(r"\s+", " ", line).strip()
+                if line:
+                    lines.append(line)
+            if lines:
+                return "\n".join(lines), (item.get("lang") or item.get("language"))
+    except Exception as e:
+        print(f"  LRCLIB lookup failed: {e}")
+    return None
+
+
+def fetch_local_generate(title, artist, save_dir=None, model="small", lyrics_text=None,
+                         progress_callback=None):
     """
-    Last-resort word-by-word source: downloads the song's audio via
-    yt-dlp, then runs generate_lrc.py's WhisperX+Demucs pipeline to
-    forced-align word timings straight from that audio. Slow (can take
-    several minutes on CPU) - only reached once Apple Music and LRCMux
-    have both already failed. Returns (lrc_text, True) or None.
+    Last-resort source: downloads audio and force-aligns known LRCLIB lyric
+    text. The transcript is not generated from speech recognition.
     """
     try:
         import generate_lrc
@@ -249,12 +289,27 @@ def fetch_local_generate(title, artist, save_dir=None, model="small"):
         return None
 
     work_dir = save_dir or tempfile.mkdtemp(prefix="lrcvid_gen_")
-    audio_path = _download_audio_ytdlp(title, artist, work_dir)
+    lyrics_language = None
+    if not lyrics_text:
+        if progress_callback:
+            progress_callback("Looking up line-timed lyrics on LRCLIB", -1)
+        found = fetch_lrclib_lyrics(title, artist, progress_callback)
+        if found:
+            lyrics_text, lyrics_language = found
+    if not lyrics_text:
+        print("  LRCLIB has no usable lyrics for this song.")
+        return None
+
+    audio_path = _download_audio_ytdlp(title, artist, work_dir, progress_callback)
     if not audio_path:
         return None
 
     try:
-        lrc_path = generate_lrc.generate_lrc_file(audio_path, Path(work_dir), model=model)
+        lyrics_path = Path(work_dir) / "known_lyrics.txt"
+        lyrics_path.write_text(lyrics_text, encoding="utf-8")
+        lrc_path = generate_lrc.generate_lrc_file(
+            audio_path, Path(work_dir), model=model, language=lyrics_language,
+            lyrics_file=lyrics_path, progress_callback=progress_callback)
     except Exception as e:
         print(f"  Local LRC generation failed: {e}")
         return None
@@ -264,9 +319,10 @@ def fetch_local_generate(title, artist, save_dir=None, model="small"):
     return text, is_word_synced
 
 
-def fetch_lyrics(title, artist, save_dir=None):
+def fetch_lyrics(title, artist, save_dir=None, progress_callback=None):
     """
-    Main entry point: tries Apple Music -> LRCMux -> LRCLIB, in that order.
+    Main entry point: tries word-timed Apple Music -> word-timed LRCMux ->
+    LRCLIB lyrics aligned to downloaded audio.
     Returns (lrc_path, is_word_synced) - (None, None) if nothing was found
     anywhere, so the caller can tell the user to supply a file manually.
     """
@@ -275,6 +331,8 @@ def fetch_lyrics(title, artist, save_dir=None):
     safe_name = re.sub(r"[^\w\-]+", "_", f"{artist}_{title}").strip("_")[:80] or "lyrics"
     lrc_path = os.path.join(save_dir, f"{safe_name}.lrc")
 
+    if progress_callback:
+        progress_callback("Checking Apple Music for word-timed lyrics", -1)
     print(f"  [1/3] Trying Apple Music (word-by-word) for '{title}' by {artist}...")
     try:
         am = fetch_apple_music(title, artist)
@@ -288,6 +346,8 @@ def fetch_lyrics(title, artist, save_dir=None):
     if am:
         print("  Apple Music returned lyrics but without usable word-level tags.")
 
+    if progress_callback:
+        progress_callback("Checking LRCMux for word-timed lyrics", -1)
     print("  [2/3] Trying LRCMux (word-by-word)...")
     try:
         lm = fetch_lrcmux(title, artist)
@@ -299,9 +359,9 @@ def fetch_lyrics(title, artist, save_dir=None):
         print("  Found WORD-LEVEL timing via LRCMux.")
         return lrc_path, True
 
-    print("  [3/3] Apple Music and LRCMux both came up empty - downloading audio "
-          "and generating word timing locally (this is slow, can take a few minutes)...")
-    gen = fetch_local_generate(title, artist)
+    print("  [3/3] No word timing from Apple Music or LRCMux - getting LRCLIB lyrics, "
+          "then downloading audio and aligning those known words (this can take a few minutes)...")
+    gen = fetch_local_generate(title, artist, progress_callback=progress_callback)
     if gen:
         _write_lrc(lrc_path, gen[0])
         print("  Found WORD-LEVEL timing via local generation.")

@@ -1,0 +1,5 @@
+requests
+playwright
+lrxy
+yt-dlp
+bhasha-kit==0.2.0

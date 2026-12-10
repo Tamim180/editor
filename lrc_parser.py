@@ -13,6 +13,8 @@ guessing.
 
 import re
 
+from romanize import romanize_text
+
 LINE_TS_RE = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
 WORD_TS_RE = re.compile(r"<(\d+):(\d+(?:\.\d+)?)>\s*([^<]*)")
 
@@ -24,8 +26,9 @@ def _ts_to_seconds(mm, ss):
 class LyricLine:
     def __init__(self, start, text, words=None, ends=None):
         self.start = start
-        self.text = text
-        self.words = words  # list of (start, word_text) or None if not word-synced
+        self.text = romanize_text(text)
+        self.words = ([(t, romanize_text(word)) for t, word in words]
+                      if words else None)  # list of (start, word_text) or None
         self.ends = ends     # per-word end times (list, entries may be None) or None
         self.end = None      # filled in afterwards, = next line's start
 

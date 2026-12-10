@@ -105,6 +105,11 @@ PRESETS = {
     "dream-petals": {"edit": "dream"},
     "constellation": {"edit": "stars"},
     "glitch-tape": {"edit": "glitch"},
+    "comic-pop": {"edit": "comic"},
+    "wave-rider": {"edit": "wave"},
+    "paper-cutout": {"edit": "paper"},
+    "liquid-morph": {"edit": "liquid"},
+    "chaos-collage": {"edit": "chaos"},
     "elastic-bounce": {"edit": "bounce"},
     "orbit-words": {"edit": "orbit"},
     "typo-wall": {"edit": "wall"},
@@ -209,3 +214,39 @@ def list_templates():
     if not os.path.exists(TEMPLATES_DIR):
         return []
     return [f[:-5] for f in os.listdir(TEMPLATES_DIR) if f.endswith(".json")]
+
+
+# ─── Edit styles (the word-by-word engine) ───────────────────────────────────
+
+EDIT_STYLES = {   # menu name -> engine code
+    "pen-trail": "pen-trail", "shatter-cut": "shatter", "zoom-tunnel": "tunnel",
+    "ink-brush": "ink", "neon-sign": "neon", "glitch-tape": "glitch",
+    "elastic-bounce": "bounce", "orbit-words": "orbit", "typo-wall": "wall",
+    "spotlight": "spot", "love-letter": "letter", "dream-petals": "dream",
+    "constellation": "stars",
+    "comic-pop": "comic", "wave-rider": "wave", "paper-cutout": "paper",
+    "liquid-morph": "liquid", "chaos-collage": "chaos",
+}
+
+
+def edit_label(code):
+    for name, c in EDIT_STYLES.items():
+        if c == code:
+            return name
+    return code
+
+
+def edit_style(code, seed=None):
+    """A style for one engine edit; seed None -> a fresh random seed."""
+    if seed in (None, ""):
+        seed = random.randrange(1, 10**6)
+    return normalize({"edit": code, "_seed": seed})
+
+
+def pick_edit_for_seed(seed):
+    """'Random (any style)': the seed also decides which edit style is used."""
+    return random.Random(f"edit-{seed}").choice(list(EDIT_STYLES.values()))
+
+
+def list_legacy_presets():
+    return [n for n, p in PRESETS.items() if not p.get("edit")]

@@ -9,11 +9,15 @@ ffmpeg stitches the frames. Deterministic: same t -> same frame.
 Requires: playwright (+ chromium), ffmpeg on PATH.
 """
 
+import glob
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 import styles
 
@@ -336,18 +340,31 @@ def _build_html(lines, style, width, height):
 
 
 def render_video(lines, style, output_path, width=1080, height=1920, fps=30,
-                 total_duration=None, keep_frames=False):
+                 total_duration=None, keep_frames=False, watch=False, watch_every=3,
+                 progress_callback=None, control=None):
+    """
+    Renders the lyric video to output_path (silent .mp4) with a live progress bar.
+    watch=True also opens a visible (scaled-down) Chromium window that mirrors the
+    animation while frames are captured (updates every `watch_every` frames).
+    """
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        raise RuntimeError("Playwright isn't installed. Run:\n  pip install playwright\n"
-                           "  playwright install chromium")
+        raise RuntimeError(
+            "Playwright isn't installed. Run:\n"
+            "  pip install playwright\n"
+            "  playwright install chromium"
+        )
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg not found on PATH. Install it first.")
+
+    import progress
+    prog = progress.Progress(callback=progress_callback)
 
     if total_duration is None:
         total_duration = lines[-1].end if lines else 5.0
 
+    prog.stage("Planning scenes")
     style = styles.normalize(style)
     if style.get("edit"):
         import engine
@@ -355,44 +372,155 @@ def render_video(lines, style, output_path, width=1080, height=1920, fps=30,
         total_duration = max(total_duration, eng_total)
     else:
         html = _build_html(lines, style, width, height)
-    tmp_dir = tempfile.mkdtemp(prefix="lrcvid_frames_")
+
+    cache_key = hashlib.sha256(
+        f"{width}x{height}|{fps}|{total_duration:.6f}\n{html}".encode("utf-8")
+    ).hexdigest()[:20]
+    output_stem = os.path.splitext(os.path.basename(output_path))[0]
+    safe_stem = re.sub(r"[^A-Za-z0-9_-]+", "_", output_stem).strip("_") or "render"
+    cache_root = os.path.join(tempfile.gettempdir(), "lrcvid_render_cache")
+    os.makedirs(cache_root, exist_ok=True)
+    tmp_dir = os.path.join(cache_root, f"{safe_stem}_{cache_key}")
+    os.makedirs(tmp_dir, exist_ok=True)
     html_path = os.path.join(tmp_dir, "page.html")
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html)
 
     n_frames = int(total_duration * fps) + 1
-    print(f"  Rendering {n_frames} frames at {fps}fps ({total_duration:.1f}s)...")
+    # Adopt an older interrupted render's /tmp frames when its saved HTML is
+    # identical to this project. New renders use the stable hashed cache above.
+    if not any(os.path.isfile(os.path.join(tmp_dir, f"frame_{i:06d}.jpg"))
+               for i in range(n_frames)):
+        old_dirs = sorted(glob.glob(os.path.join(tempfile.gettempdir(), "lrcvid_frames_*")),
+                          key=lambda p: os.path.getmtime(p), reverse=True)
+        for old_dir in old_dirs:
+            old_html = os.path.join(old_dir, "page.html")
+            try:
+                if Path(old_html).read_text(encoding="utf-8") != html:
+                    continue
+            except (OSError, UnicodeError):
+                continue
+            for i in range(n_frames):
+                old_frame = os.path.join(old_dir, f"frame_{i:06d}.jpg")
+                new_frame = os.path.join(tmp_dir, f"frame_{i:06d}.jpg")
+                if os.path.isfile(old_frame) and os.path.getsize(old_frame) > 0 and not os.path.exists(new_frame):
+                    shutil.copy2(old_frame, new_frame)
+            print(f"  Recovered matching frames from interrupted render: {old_dir}", flush=True)
+            break
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": width, "height": height})
-        page.goto(f"file://{html_path}")
-        page.evaluate("document.fonts.ready")
-        page.evaluate("Promise.all(window.__fontPromises || [])")
-        page.evaluate("window.__ready = true")
-        page.wait_for_timeout(150)
-        for i in range(n_frames):
-            page.evaluate(f"window.__setTime({i / fps})")
-            page.screenshot(path=os.path.join(tmp_dir, f"frame_{i:06d}.jpg"),
-                            type="jpeg", quality=95)
-            if i % max(1, n_frames // 20) == 0:
-                print(f"\r  {int(100 * i / n_frames):3d}%", end="", flush=True)
-        print("\r  100%")
-        browser.close()
+    cached_count = sum(
+        1 for i in range(n_frames)
+        if os.path.isfile(os.path.join(tmp_dir, f"frame_{i:06d}.jpg"))
+        and os.path.getsize(os.path.join(tmp_dir, f"frame_{i:06d}.jpg")) > 0
+    )
+    print(f"  Frame cache: {cached_count}/{n_frames} ready at {tmp_dir}", flush=True)
 
-    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
-    cmd = ["ffmpeg", "-y", "-framerate", str(fps),
-           "-i", os.path.join(tmp_dir, "frame_%06d.jpg"),
-           "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-           "-pix_fmt", "yuv420p", "-an", output_path]
-    print("  Encoding with ffmpeg...")
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed:\n{result.stderr}")
+    proc = None
+    succeeded = False
+    try:
+        if cached_count == n_frames and not watch:
+            prog.stage("Reusing cached frames", n_frames)
+            for i in range(n_frames):
+                if control:
+                    control.checkpoint()
+                prog.update(i + 1, f"cached frame {i + 1}/{n_frames}")
+        else:
+            prog.stage(f"Starting browser{' + watch window' if watch else ''} "
+                       f"({n_frames} frames, {total_duration:.1f}s at {fps}fps)")
+            with sync_playwright() as p:
+                browser = p.chromium.launch()
+                page = browser.new_page(viewport={"width": width, "height": height})
+                page.goto(f"file://{html_path}")
+                page.evaluate("document.fonts.ready")
+                page.evaluate("Promise.all(window.__fontPromises || [])")
+                page.evaluate("window.__ready = true")
+                page.wait_for_timeout(150)
 
-    if not keep_frames:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-    else:
-        print(f"  Frames kept at: {tmp_dir}")
-    print(f"  Done -> {output_path}")
-    return output_path
+                pbrowser = pv = None
+                if watch:
+                    try:
+                        scale = min(1.0, 860 / height, 1300 / width)
+                        pw_, ph_ = int(width * scale), int(height * scale)
+                        pbrowser = p.chromium.launch(headless=False, args=[
+                            f"--window-size={pw_ + 16},{ph_ + 110}", "--window-position=40,20"])
+                        pv = pbrowser.new_page(viewport={"width": pw_, "height": ph_})
+                        pv.goto(f"file://{html_path}")
+                        pv.evaluate("document.fonts.ready")
+                        pv.evaluate("Promise.all(window.__fontPromises || [])")
+                        pv.evaluate("window.__ready = true")
+                        pv.evaluate(f"document.documentElement.style.zoom = {scale}")
+                    except Exception as e:
+                        print(f"  (couldn't open the watch window: {e}) - continuing without it")
+                        pbrowser = pv = None
+
+                prog.stage(f"Rendering frames ({cached_count}/{n_frames} cached)", n_frames)
+                for i in range(n_frames):
+                    if control:
+                        control.checkpoint()
+                    t = i / fps
+                    frame_path = os.path.join(tmp_dir, f"frame_{i:06d}.jpg")
+                    if not (os.path.isfile(frame_path) and os.path.getsize(frame_path) > 0):
+                        page.evaluate(f"window.__setTime({t})")
+                        frame_bytes = page.screenshot(type="jpeg", quality=95)
+                        partial_frame = frame_path + ".partial"
+                        with open(partial_frame, "wb") as frame_file:
+                            frame_file.write(frame_bytes)
+                        os.replace(partial_frame, frame_path)
+                    if pv is not None and i % max(1, watch_every) == 0:
+                        try:
+                            pv.evaluate(f"window.__setTime({t})")
+                        except Exception:      # watch window was closed - just keep rendering
+                            pv = None
+                    prog.update(i + 1, f"t={t:5.1f}s")
+
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+        partial_output = output_path + ".partial.mp4"
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-nostats", "-progress", "pipe:1",
+               "-framerate", str(fps), "-i", os.path.join(tmp_dir, "frame_%06d.jpg"),
+               "-c:v", "libx264", "-preset", "fast", "-crf", "20",
+               "-pix_fmt", "yuv420p", "-an", partial_output]
+        prog.stage("Encoding video", n_frames)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        for line in proc.stdout:
+            if control:
+                control.checkpoint()
+            if line.startswith("frame="):
+                try:
+                    prog.update(int(line.split("=")[1]))
+                except ValueError:
+                    pass
+        err = proc.stderr.read()
+        if proc.wait() != 0:
+            raise RuntimeError(f"ffmpeg failed:\n{err}")
+        proc = None
+        if control:
+            control.checkpoint()
+        os.replace(partial_output, output_path)
+        prog.update(n_frames)
+
+        if keep_frames:
+            print(f"\n  Frames kept at: {tmp_dir}")
+        prog.finish(f"Done -> {output_path}")
+        succeeded = True
+        if not keep_frames:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        return output_path
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        if not succeeded:
+            print(f"  Render interrupted; cached frames retained at {tmp_dir}", flush=True)
+            for partial_frame in glob.glob(os.path.join(tmp_dir, "*.partial")):
+                try:
+                    os.remove(partial_frame)
+                except OSError:
+                    pass
+            try:
+                os.remove(output_path + ".partial.mp4")
+            except FileNotFoundError:
+                pass
