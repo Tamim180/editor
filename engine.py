@@ -269,6 +269,7 @@ def build_plan(lines, style, W, H):
                 "arrivals": cfg["arr"](r2), "idles": r2.sample(IDLES, 2),
                 "camera": r2.choice(CAMERAS), "caps": (r2.random() < .5) or mode in ("wall", "comic"),
             }
+        sec["key"] = _crc(g["key"]) % 9973
         sec["fx"] = _roll_fx(random.Random(seed * 104729 + _crc(g["key"]) + 7), mode)
         if manual_fx:
             _apply_fx_overrides(sec["fx"], fx_overrides)
@@ -459,7 +460,7 @@ def build_plan(lines, style, W, H):
         sec["end"] = sections[si + 1]["start"] if si + 1 < len(sections) else total
         del sec["first"]
 
-    return {"mode": mode, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections,
+    return {"mode": mode, "seed": seed % 99991, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections,
             "fontFiles": font_files, "total": total}
 
 
