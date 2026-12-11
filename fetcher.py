@@ -199,7 +199,7 @@ def fetch_apple_music(title, artist):
     return lyric_text, is_word_synced
 
 
-def _download_audio_ytdlp(title, artist, out_dir, progress_callback=None):
+def _download_audio_ytdlp(title, artist, out_dir, progress_callback=None, url=None):
     """
     Downloads the song's audio (best-effort top search match) as a single
     .m4a file via yt-dlp. Returns its Path, or None on any failure - never
@@ -233,7 +233,7 @@ def _download_audio_ytdlp(title, artist, out_dir, progress_callback=None):
             elif status == "finished":
                 progress_callback("Download complete; converting audio", -1)
         ydl_opts["progress_hooks"] = [progress_hook]
-    query = f"{artist} {title} audio"
+    query = url or f"{artist} {title} audio"
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.extract_info(query, download=True)
@@ -276,6 +276,49 @@ def fetch_lrclib_lyrics(title, artist, progress_callback=None):
     return None
 
 
+def fetch_lrclib_timed(title, artist):
+    """LRCLIB synced lyrics with line times kept: (lines, [(start, end)], language, duration) or None."""
+    try:
+        resp = requests.get("https://lrclib.net/api/search",
+                            params={"track_name": title, "artist_name": artist}, timeout=10)
+        resp.raise_for_status()
+        for item in resp.json():
+            stamps = []
+            for raw in (item.get("syncedLyrics") or "").splitlines():
+                m = re.match(r"\s*\[(\d+):(\d+(?:\.\d+)?)\](.*)", raw)
+                if m:
+                    text = re.sub(r"<\d+:\d+(?:\.\d+)?>", " ", m.group(3))
+                    stamps.append((int(m.group(1)) * 60 + float(m.group(2)), " ".join(text.split())))
+            stamps.sort(key=lambda x: x[0])
+            lines, times = [], []
+            for i, (start, text) in enumerate(stamps):
+                if text:
+                    end = stamps[i + 1][0] if i + 1 < len(stamps) else start + 12
+                    lines.append(text)
+                    times.append((start, min(end, start + 15)))
+            if lines:
+                return lines, times, (item.get("lang") or item.get("language")), item.get("duration")
+    except Exception as e:
+        print(f"  LRCLIB lookup failed: {e}")
+    return None
+
+
+def _closest_video(yt_dlp, query, duration):
+    """(video url, seconds off) of the search result whose length is closest to the lyrics' song."""
+    try:
+        opts = {"quiet": True, "no_warnings": True, "extract_flat": True}
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            entries = ydl.extract_info(f"ytsearch8:{query}", download=False).get("entries", [])
+        found = [(abs(e["duration"] - duration), e.get("url") or e["id"])
+                 for e in entries if e and e.get("duration")]
+        if found:
+            off, url = next((f for f in found if f[0] <= 2), min(found, key=lambda f: f[0]))
+            return url, off
+    except Exception as e:
+        print(f"  YouTube search failed: {e}")
+    return None, None
+
+
 def fetch_local_generate(title, artist, save_dir=None, model="small", lyrics_text=None,
                          progress_callback=None):
     """
@@ -290,6 +333,12 @@ def fetch_local_generate(title, artist, save_dir=None, model="small", lyrics_tex
 
     work_dir = save_dir or tempfile.mkdtemp(prefix="lrcvid_gen_")
     lyrics_language = None
+    times = duration = url = None
+    if not lyrics_text:
+        timed = fetch_lrclib_timed(title, artist)
+        if timed:
+            lines, times, lyrics_language, duration = timed
+            lyrics_text = "\n".join(lines)
     if not lyrics_text:
         if progress_callback:
             progress_callback("Looking up line-timed lyrics on LRCLIB", -1)
@@ -300,7 +349,16 @@ def fetch_local_generate(title, artist, save_dir=None, model="small", lyrics_tex
         print("  LRCLIB has no usable lyrics for this song.")
         return None
 
-    audio_path = _download_audio_ytdlp(title, artist, work_dir, progress_callback)
+    if times and duration:
+        try:
+            import yt_dlp
+            url, off = _closest_video(yt_dlp, f"{artist} {title} audio", duration)
+        except ImportError:
+            off = None
+        if off is None or off > 3:
+            print("  No video matches the lyrics' song length - ignoring LRCLIB line times.")
+            times = None
+    audio_path = _download_audio_ytdlp(title, artist, work_dir, progress_callback, url=url)
     if not audio_path:
         return None
 
@@ -309,7 +367,7 @@ def fetch_local_generate(title, artist, save_dir=None, model="small", lyrics_tex
         lyrics_path.write_text(lyrics_text, encoding="utf-8")
         lrc_path = generate_lrc.generate_lrc_file(
             audio_path, Path(work_dir), model=model, language=lyrics_language,
-            lyrics_file=lyrics_path, progress_callback=progress_callback)
+            lyrics_file=lyrics_path, progress_callback=progress_callback, line_times=times)
     except Exception as e:
         print(f"  Local LRC generation failed: {e}")
         return None

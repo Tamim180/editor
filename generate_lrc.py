@@ -288,7 +288,7 @@ def recover_word_times(segments: list[dict[str, Any]], duration: float) -> list[
 
 
 def complete_expected_word_times(segments: list[dict[str, Any]], expected_words: list[str],
-                                 duration: float) -> list[dict[str, Any]]:
+                                 duration: float, begin: float = 0.0) -> list[dict[str, Any]]:
     """Return one timed record per source lyric word, including unaligned words."""
     aligned: list[dict[str, Any]] = []
     for segment in segments:
@@ -330,9 +330,9 @@ def complete_expected_word_times(segments: list[dict[str, Any]], expected_words:
 
     known = [i for i, item in enumerate(result) if item["start"] is not None]
     if not known:
-        step = max(duration, 0.01) / max(len(result), 1)
+        step = max(duration - begin, 0.01) / max(len(result), 1)
         for i, item in enumerate(result):
-            item["start"], item["end"] = i * step, (i + 1) * step
+            item["start"], item["end"] = begin + i * step, begin + (i + 1) * step
         return result
 
     # Give each unaligned run the time between its nearest aligned neighbors.
@@ -345,7 +345,7 @@ def complete_expected_word_times(segments: list[dict[str, Any]], expected_words:
         while cursor < len(result) and result[cursor]["start"] is None:
             cursor += 1
         count = cursor - first
-        left = float(result[first - 1]["end"]) if first else 0.0
+        left = float(result[first - 1]["end"]) if first else begin
         right = float(result[cursor]["start"]) if cursor < len(result) else max(duration, left)
         if right < left:
             right = left
@@ -401,7 +401,7 @@ def enhanced_lrc(words: list[dict[str, Any]], line_counts: list[int] | None = No
 def generate_lrc_file(audio: str | Path, output_dir: str | Path, model: str = "small",
                       language: str | None = None, lyrics_file: str | Path | None = None,
                       no_vocals: bool = False, save_json: bool = False,
-                      progress_callback=None) -> Path:
+                      progress_callback=None, line_times: list | None = None) -> Path:
     """Run the whole pipeline on one audio file and return the written .lrc path."""
     source = Path(audio).expanduser().resolve()
     if not source.is_file():
@@ -449,6 +449,13 @@ def generate_lrc_file(audio: str | Path, output_dir: str | Path, model: str = "s
             segments = [{"start": 0.0, "end": duration, "text": transcript}]
             expected_lyric_words = transcript.split()
             detected_language = alignment_language(transcript, language)
+            lines = [line.strip() for line in lyrics_path.read_text(encoding="utf-8-sig").splitlines()
+                     if line.strip()]
+            if line_times and len(line_times) == len(lines):
+                segments = [{"start": max(0.0, start - 0.3), "end": min(duration, end + 0.3), "text": text}
+                            for (start, end), text in zip(line_times, lines) if start < duration]
+            else:
+                line_times = None
         else:
             print(f"  Loading WhisperX {model} on CPU (int8)...", flush=True)
             if progress_callback:
@@ -472,6 +479,21 @@ def generate_lrc_file(audio: str | Path, output_dir: str | Path, model: str = "s
         align_model = metadata = None
 
         def align_known_segments(current_segments, current_model, current_metadata):
+            if line_times and expected_lyric_words is not None:
+                words, counts = [], []
+                for number, segment in enumerate(current_segments, 1):
+                    result = whisperx.align(
+                        [dict(segment)], current_model, current_metadata, str(audio_path), "cpu",
+                        return_char_alignments=False)
+                    expected = segment["text"].split()
+                    words += complete_expected_word_times(
+                        result.get("segments", []), expected, segment["end"], segment["start"])
+                    counts.append(len(expected))
+                    if progress_callback:
+                        progress_callback("Aligning lyric words line by line",
+                                          int(100 * number / len(current_segments)))
+                return {"words": words, "counts": counts}
+
             def report_alignment(percent):
                 if progress_callback:
                     progress_callback("Aligning lyric words to audio", int(percent))
@@ -530,7 +552,9 @@ def generate_lrc_file(audio: str | Path, output_dir: str | Path, model: str = "s
         gc.collect()
 
         segs = aligned.get("segments", [])
-        if expected_lyric_words is not None:
+        if "words" in aligned:
+            words, lyric_counts = aligned["words"], aligned["counts"]
+        elif expected_lyric_words is not None:
             words = complete_expected_word_times(segs, expected_lyric_words, duration)
         else:
             words = recover_word_times(segs, duration)
