@@ -21,22 +21,182 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from typing import Any
 
 from romanize import alignment_language, romanize_lrc, romanize_text
+from operation_control import OperationCancelled
 
 
-# WhisperX has no built-in Bengali aligner. This CTC model has Bengali
-# vocabulary/tokenizer files and is loaded through WhisperX's HF path.
+# WhisperX has no built-in Bengali aligner.
 ALIGNMENT_MODELS = {
     "bn": "arijitx/wav2vec2-xls-r-300m-bengali",
 }
+
+ECHORA_MODEL = "hcxlabs/echora-kara-300m"
+
+
+def _echora_command() -> str | None:
+    configured = os.environ.get("LRCVID_ECHORA_KARA_ALIGNER")
+    if configured:
+        return configured if os.path.isfile(configured) else shutil.which(configured)
+    local = Path(__file__).resolve().parent / ".venv-echora" / "bin" / "echora-kara-align"
+    return str(local) if local.is_file() else shutil.which("echora-kara-align")
+
+
+def _align_with_echora(audio_path: Path, lyrics_path: Path, output_path: Path,
+                       duration: float, progress_callback=None) -> bool:
+    """Use the optional lyric-trained aligner for Bengali; return False if it is not installed."""
+    command = _echora_command()
+    if not command:
+        return False
+
+    source_lines = [line.strip() for line in lyrics_path.read_text(encoding="utf-8-sig").splitlines()
+                    if line.strip()]
+    if not source_lines:
+        raise ValueError("Lyrics file has no non-empty lines")
+    workspace = Path(tempfile.mkdtemp(prefix="lrcvid_echora_"))
+    try:
+        input_text = workspace / "lyrics.txt"
+        input_text.write_text("\n".join(source_lines) + "\n", encoding="utf-8")
+        default_model_dir = Path(__file__).resolve().parent / "models" / "echora-kara-300m"
+        model_setting = os.environ.get(
+            "LRCVID_ECHORA_MODEL", str(default_model_dir) if default_model_dir.is_dir() else ECHORA_MODEL)
+        local_model = Path(model_setting).expanduser()
+        if not local_model.is_absolute():
+            local_model = Path(__file__).resolve().parent / local_model
+        model = str(local_model) if local_model.is_dir() else model_setting
+        cmd = [
+            command, "--path_io", str(workspace), "--input_audio", str(audio_path),
+            "--input_text", str(input_text), "--model", "yohane", "--hf_model_path", model,
+            "--lang", "bn", "--label_rules", "v3-sung", "--head_correct", "0",
+            "--tail_correct", "0", "--offset", "0", "--bpm", "0", "--no-gpu",
+            "--min_token_ms", "100", "--min_letter_ms", "40", "--duration_pace_ratio", "0.9",
+            "--vocal_activity_weight", "2.0", "--exact_frame_clock", "--blank_free_tokens",
+            "--background_decoding",
+        ]
+        env = os.environ.copy()
+        env.setdefault("ECHORA_KARA_TEXT_BONUS", "0.4")
+        env.setdefault("ECHORA_KARA_IN_LINE_GAP_COST", "0.2")
+        echora_root = Path(__file__).resolve().parent / ".tools" / "echora-kara"
+        lid_model = echora_root / "resources" / "lid.176.ftz"
+        if lid_model.is_file():
+            env.setdefault("ECHORA_KARA_LID_MODEL", str(lid_model))
+        if progress_callback:
+            progress_callback("Aligning Bengali lyrics with Echora Kara (song-trained model)", -1)
+
+        proc = subprocess.Popen(cmd, cwd=str(echora_root) if echora_root.is_dir() else None,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                encoding="utf-8", errors="replace", env=env)
+        try:
+            while True:
+                try:
+                    stdout, _ = proc.communicate(timeout=2)
+                    break
+                except subprocess.TimeoutExpired:
+                    if progress_callback:
+                        progress_callback("Aligning Bengali lyrics with Echora Kara (song-trained model)", -1)
+        except BaseException:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            raise
+        if proc.returncode:
+            details = (stdout or "").strip()[-5000:]
+            raise RuntimeError(f"Echora Kara alignment failed (exit {proc.returncode}).\n{details}")
+
+        alignment_path = workspace / "o.alignment.json"
+        if not alignment_path.is_file():
+            raise RuntimeError("Echora Kara completed without writing o.alignment.json")
+        document = json.loads(alignment_path.read_text(encoding="utf-8"))
+        aligned_lines = document.get("alignment", {}).get("lines", [])
+        by_index = {line.get("source_index", i): line for i, line in enumerate(aligned_lines)}
+        word_groups: list[list[dict[str, Any]]] = []
+        line_counts: list[int] = []
+        for line_index, line in enumerate(source_lines):
+            words = re.findall(r"\S+", line)
+            line_counts.append(len(words))
+            times: list[list[float]] = [[] for _ in words]
+            # The model's Indic normalizer keeps each source word in token text; this
+            # maps subword tokens too, by matching their source spelling in order.
+            compact_chars: list[str] = []
+            char_to_word: list[int] = []
+            for word_index, word in enumerate(words):
+                compact_word = unicodedata.normalize("NFC", word).casefold()
+                compact_chars.extend(compact_word)
+                char_to_word.extend([word_index] * len(compact_word))
+            compact_source = "".join(compact_chars)
+            cursor = 0
+            tokens = by_index.get(line_index, {}).get("tokens", [])
+            for token_index, token in enumerate(tokens):
+                surface = "".join(unicodedata.normalize("NFC", str(token.get("text", ""))).casefold().split())
+                if not surface or not words:
+                    continue
+                position = compact_source.find(surface, cursor)
+                if position >= 0:
+                    cursor = position + len(surface)
+                    owners = set(char_to_word[position:cursor])
+                else:
+                    # Punctuation/normalizer edge cases still get a nearby word time.
+                    owners = {min(len(words) - 1, token_index * len(words) // max(len(tokens), 1))}
+                start = float(token.get("start_ms", 0)) / 1000.0
+                end = float(token.get("end_ms", token.get("start_ms", 0))) / 1000.0
+                for owner in owners:
+                    times[owner].extend((start, max(start, end)))
+            word_groups.append([
+                {"word": word, "start": min(t[::2]) if t else None,
+                 "end": max(t[1::2]) if t else None}
+                for word, t in zip(words, times)
+            ])
+
+        flat_words = [word for group in word_groups for word in group]
+        known = [i for i, word in enumerate(flat_words) if word["start"] is not None]
+        if not known:
+            raise RuntimeError("Echora Kara returned no lyric word timings")
+        cursor = 0
+        while cursor < len(flat_words):
+            if flat_words[cursor]["start"] is not None:
+                cursor += 1
+                continue
+            first = cursor
+            while cursor < len(flat_words) and flat_words[cursor]["start"] is None:
+                cursor += 1
+            count = cursor - first
+            left = float(flat_words[first - 1]["end"]) if first else 0.0
+            right = float(flat_words[cursor]["start"]) if cursor < len(flat_words) else max(duration, left)
+            if right < left:
+                right = left
+            step = (right - left) / count
+            for offset in range(count):
+                flat_words[first + offset]["start"] = left + offset * step
+                flat_words[first + offset]["end"] = left + (offset + 1) * step
+
+        output_path.write_text(romanize_lrc(enhanced_lrc(flat_words, line_counts)), encoding="utf-8")
+        if progress_callback:
+            progress_callback("Echora Kara lyric alignment complete", 100)
+        return True
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
 
 
 def require_ffmpeg() -> None:
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg was not found. Install it with: sudo pacman -S ffmpeg")
+
+
+def _probe_duration(audio: Path) -> float:
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(audio)],
+            capture_output=True, text=True, check=True)
+        return max(0.0, float(result.stdout.strip()))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return 0.0
 
 
 def demucs_vocals(source: Path, work_dir: Path, progress_callback=None) -> Path:
@@ -256,6 +416,18 @@ def generate_lrc_file(audio: str | Path, output_dir: str | Path, model: str = "s
     with tempfile.TemporaryDirectory(prefix="lrcvid-") as temporary:
         temp = Path(temporary)
         audio_path = source
+        if lyrics_path and alignment_language(read_lyrics(lyrics_path)[0], language) == "bn":
+            target_lrc = out_dir / f"{source.stem}.lrc"
+            if _echora_command():
+                try:
+                    if _align_with_echora(source, lyrics_path, target_lrc,
+                                          _probe_duration(source), progress_callback):
+                        return target_lrc
+                except OperationCancelled:
+                    raise
+                except Exception as exc:
+                    print(f"  Echora Kara lyric alignment failed; falling back to WhisperX: {exc}",
+                          file=sys.stderr, flush=True)
         if not no_vocals:
             print("  Separating vocals with Demucs (CPU)...", flush=True)
             if progress_callback:
@@ -314,13 +486,15 @@ def generate_lrc_file(audio: str | Path, output_dir: str | Path, model: str = "s
                 model_name=ALIGNMENT_MODELS.get(detected_language))
             aligned = align_known_segments(segments, align_model, metadata)
         except Exception as exc:
+            if isinstance(exc, OperationCancelled):
+                raise
             if detected_language == "en":
                 raise
             if requested_alignment_language == "bn":
                 command = (".venv/bin/python -c \"from huggingface_hub import snapshot_download; "
                            "snapshot_download('arijitx/wav2vec2-xls-r-300m-bengali')\"")
                 print("  Bengali alignment model failed to load or align. Retrying with romanized "
-                      "English lyrics. If the Bengali model could not download, pre-download it with:\n"
+                      "English lyrics. If the model could not download, pre-download it with:\n"
                       f"  {command}\n  Details: {exc}", file=sys.stderr, flush=True)
             else:
                 print(f"  {detected_language} alignment failed ({exc}); "
