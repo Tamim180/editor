@@ -339,7 +339,7 @@ def _build_html(lines, style, width, height):
             .replace("__FONT__", font).replace("__CFG__", cfg_json))
 
 
-def render_video(lines, style, output_path, width=1080, height=1920, fps=30,
+def render_video(lines, style, output_path, width=1920, height=1080, fps=30,
                  total_duration=None, keep_frames=False, watch=False, watch_every=3,
                  progress_callback=None, control=None):
     """

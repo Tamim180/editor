@@ -449,10 +449,10 @@ ApplicationWindow {
                             RowLayout { Layout.fillWidth: true; spacing: 9
                                 TextField { id: projectName; Layout.fillWidth: true; placeholderText: "Project name"; text: songTitle.text; palette.text: root.text; palette.placeholderText: "#696985"; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                 Text { text: "Width"; color: root.muted; font.pixelSize: 9 }
-                                TextField { id: widthField; Layout.preferredWidth: 76; text: "1080"; placeholderText: "Width"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
+                                TextField { id: widthField; Layout.preferredWidth: 76; text: "1920"; placeholderText: "Width"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                 Text { text: "×"; color: root.muted }
                                 Text { text: "Height"; color: root.muted; font.pixelSize: 9 }
-                                TextField { id: heightField; Layout.preferredWidth: 76; text: "1920"; placeholderText: "Height"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
+                                TextField { id: heightField; Layout.preferredWidth: 76; text: "1080"; placeholderText: "Height"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                 TextField { id: fpsField; Layout.preferredWidth: 76; text: "30"; placeholderText: "FPS"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                             }
                         }

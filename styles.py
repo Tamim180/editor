@@ -23,6 +23,8 @@ import json
 import os
 import random
 
+from presets import PRESETS as EDIT_PRESETS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(HERE, "templates")
 FONT_DIR = os.path.join(HERE, "fonts")
@@ -218,15 +220,7 @@ def list_templates():
 
 # ─── Edit styles (the word-by-word engine) ───────────────────────────────────
 
-EDIT_STYLES = {   # menu name -> engine code
-    "pen-trail": "pen-trail", "shatter-cut": "shatter", "zoom-tunnel": "tunnel",
-    "ink-brush": "ink", "neon-sign": "neon", "glitch-tape": "glitch",
-    "elastic-bounce": "bounce", "orbit-words": "orbit", "typo-wall": "wall",
-    "spotlight": "spot", "love-letter": "letter", "dream-petals": "dream",
-    "constellation": "stars",
-    "comic-pop": "comic", "wave-rider": "wave", "paper-cutout": "paper",
-    "liquid-morph": "liquid", "chaos-collage": "chaos",
-}
+EDIT_STYLES = {p["name"]: c for c, p in EDIT_PRESETS.items()}
 
 
 def edit_label(code):

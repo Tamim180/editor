@@ -180,7 +180,7 @@ class RenderWorker(QObject):
             "title": name, "base_title": base_title, "pick": pick,
             "lrc_path": str(Path(lyric_path).resolve()), "word_synced": word_synced,
             "lines": [line.to_dict() for line in lines], "style": style,
-            "width": int(c.get("width", 1080)), "height": int(c.get("height", 1920)),
+            "width": int(c.get("width", 1920)), "height": int(c.get("height", 1080)),
             "fps": int(c.get("fps", 30)), "output": output_path,
         }
 

@@ -28,133 +28,16 @@ import re
 import zlib
 
 import styles
+from presets import PRESETS
+from presets._shared import ARRIVALS
 
-ARRIVALS = ["slam", "pop", "slide", "spin", "letters", "glitch", "zoom", "drop", "wipe"]
 IDLES = ["breathe", "wobble", "drift", "orbit", "pulse"]
 PATH_TYPES = ["curve", "zigzag", "spiral", "loop", "wave", "lightning", "straight", "dotted", "fly"]
 PATTERNS = ["scatter", "diagonal", "rows", "spiral", "corners"]
 CAMERAS = ["push", "follow", "sway", "punch"]
 
-NEON_PALS = [
-    {"bg1": "#05010f", "bg2": "#140428", "text": "#ff4fd8", "accent": "#00f0ff"},
-    {"bg1": "#020b0a", "bg2": "#06231f", "text": "#fff35c", "accent": "#39ff14"},
-    {"bg1": "#0a0214", "bg2": "#1d0733", "text": "#ffb347", "accent": "#ff2e63"},
-    {"bg1": "#00060f", "bg2": "#001d3d", "text": "#7df9ff", "accent": "#ff00e5"},
-]
-INK_PALS = [
-    {"bg1": "#f4efe6", "bg2": "#e6dcc8", "text": "#111111", "accent": "#d62828"},
-    {"bg1": "#eee9df", "bg2": "#d9d2c3", "text": "#1b1b1b", "accent": "#1d3557"},
-    {"bg1": "#101010", "bg2": "#1c1c1c", "text": "#f5f0e6", "accent": "#e63946"},
-]
-LETTER_PALS = [
-    {"bg1": "#f6e9d7", "bg2": "#e8d2b5", "text": "#3b1f2b", "accent": "#b5294e"},
-    {"bg1": "#fbeef0", "bg2": "#f1cfd8", "text": "#4a1d33", "accent": "#d6336c"},
-    {"bg1": "#efe3d0", "bg2": "#d9c3a0", "text": "#2e1a1a", "accent": "#9d0208"},
-]
-ROSE_PALS = [
-    {"bg1": "#2a0a1a", "bg2": "#5c1a3a", "text": "#ffe4ec", "accent": "#ff6b9d"},
-    {"bg1": "#1a0b1e", "bg2": "#3d1654", "text": "#ffd9f0", "accent": "#ff8fcf"},
-    {"bg1": "#2b0f12", "bg2": "#6b2230", "text": "#fff0e6", "accent": "#ffb4a2"},
-    {"bg1": "#120a1f", "bg2": "#2d1b4e", "text": "#e9d8ff", "accent": "#c77dff"},
-    {"bg1": "#1c0f1a", "bg2": "#4a2038", "text": "#fff5e1", "accent": "#ffcf9f"},
-]
-PASTEL_PALS = [
-    {"bg1": "#ffd6e8", "bg2": "#e3c8ff", "text": "#5a2a4a", "accent": "#ff5c9a"},
-    {"bg1": "#ffe3d1", "bg2": "#ffc2d4", "text": "#6b2c3e", "accent": "#ff6b6b"},
-    {"bg1": "#d9e4ff", "bg2": "#f3d1ff", "text": "#3e2a5e", "accent": "#c34a9c"},
-]
-NIGHT_PALS = [
-    {"bg1": "#050816", "bg2": "#0d1b3a", "text": "#e8f0ff", "accent": "#ffd6a5"},
-    {"bg1": "#0b0620", "bg2": "#241247", "text": "#f0e6ff", "accent": "#ffb3de"},
-    {"bg1": "#02060f", "bg2": "#0a2540", "text": "#e6f7ff", "accent": "#9be7ff"},
-]
-ROMANTIC_FONTS = [
-    "'Brush Script MT', 'Segoe Script', 'Lucida Handwriting', cursive",
-    "Georgia, 'Times New Roman', serif",
-    "'Palatino Linotype', Palatino, 'Book Antiqua', serif",
-    "'Trebuchet MS', sans-serif",
-]
-GLITCH_PALS = [
-    {"bg1": "#07070c", "bg2": "#14101f", "text": "#ffffff", "accent": "#ff2d95"},
-    {"bg1": "#030a0c", "bg2": "#0b1d22", "text": "#e8fffb", "accent": "#00f0ff"},
-    {"bg1": "#0c0703", "bg2": "#201208", "text": "#fff3e0", "accent": "#ffe600"},
-]
-BOUNCE_PALS = [
-    {"bg1": "#ffe5ec", "bg2": "#ffc2d1", "text": "#3a0ca3", "accent": "#ff006e"},
-    {"bg1": "#fff3b0", "bg2": "#ffd166", "text": "#073b4c", "accent": "#ef476f"},
-    {"bg1": "#d8f3dc", "bg2": "#95d5b2", "text": "#1b4332", "accent": "#ff7b00"},
-    {"bg1": "#caf0f8", "bg2": "#90e0ef", "text": "#03045e", "accent": "#f72585"},
-]
-COMIC_PALS = [
-    {"bg1": "#ffe14d", "bg2": "#ffc300", "text": "#111111", "accent": "#e63946"},
-    {"bg1": "#8ecae6", "bg2": "#4ea8de", "text": "#111111", "accent": "#ffb703"},
-    {"bg1": "#ffd6e0", "bg2": "#ffb3c6", "text": "#1d1d1d", "accent": "#3a86ff"},
-]
-WAVE_PALS = [
-    {"bg1": "#03045e", "bg2": "#0077b6", "text": "#ffffff", "accent": "#00f5d4"},
-    {"bg1": "#2b0a3d", "bg2": "#ff4d6d", "text": "#fff1e6", "accent": "#ffd166"},
-    {"bg1": "#0b132b", "bg2": "#1c2541", "text": "#e0fbfc", "accent": "#5bc0be"},
-]
-PAPER_PALS = [
-    {"bg1": "#c9a77c", "bg2": "#b58a5a", "text": "#2b1d12", "accent": "#e4572e"},
-    {"bg1": "#f0ead6", "bg2": "#dcd3b6", "text": "#202020", "accent": "#2a9d8f"},
-    {"bg1": "#e8dcc4", "bg2": "#cdb893", "text": "#1f1a17", "accent": "#b5179e"},
-]
-LIQUID_PALS = [
-    {"bg1": "#12002b", "bg2": "#4b1d8f", "text": "#ffffff", "accent": "#ff7ae6"},
-    {"bg1": "#001d3d", "bg2": "#006d77", "text": "#e0fbfc", "accent": "#83f5d9"},
-    {"bg1": "#2d0b00", "bg2": "#a63d00", "text": "#fff1d6", "accent": "#ffd166"},
-]
-CHAOS_PALS = [
-    {"bg1": "#ff006e", "bg2": "#ffbe0b", "text": "#ffffff", "accent": "#3a86ff"},
-    {"bg1": "#06d6a0", "bg2": "#ef476f", "text": "#111111", "accent": "#ffd166"},
-    {"bg1": "#7b2cbf", "bg2": "#f72585", "text": "#ffffff", "accent": "#4cc9f0"},
-]
-COMIC_FONTS = ["Impact, 'Arial Narrow Bold', sans-serif", "'Arial Black', Arial, sans-serif",
-               "'Comic Sans MS', 'Chalkboard SE', cursive"]
-PAPER_FONTS = ["'Comic Sans MS', 'Marker Felt', 'Segoe Print', cursive", "'Courier New', Courier, monospace",
-               "Georgia, 'Times New Roman', serif", "'Trebuchet MS', sans-serif"]
-MODE_PALS = {"comic": COMIC_PALS, "wave": WAVE_PALS, "paper": PAPER_PALS, "liquid": LIQUID_PALS,
-             "chaos": CHAOS_PALS, "glitch": GLITCH_PALS, "bounce": BOUNCE_PALS, "neon": NEON_PALS, "ink": INK_PALS, "letter": LETTER_PALS, "spot": ROSE_PALS,
-             "dream": PASTEL_PALS, "stars": NIGHT_PALS}
-MODE_CFG = {
-    "comic": dict(arr=lambda r: ["slam", "pop", "zoom"], paths=["fly"], bgs=["solid-gradient"], size=1.15, fonts=COMIC_FONTS),
-    "wave": dict(arr=lambda r: r.sample(["rise", "pop", "slide", "fade"], 3), paths=["fly"],
-                 bgs=["solid-gradient", "aurora", "floating-orbs"], size=1.0),
-    "paper": dict(arr=lambda r: r.sample(["drop", "slide", "spin", "zoom", "pop"], 3),
-                  paths=["curve", "loop", "wave", "zigzag"], bgs=["solid-gradient", "subtle-grid"], size=1.05, fonts=PAPER_FONTS),
-    "liquid": dict(arr=lambda r: r.sample(["blurin", "zoom", "pop", "fade"], 3), paths=["fly"],
-                   bgs=["floating-orbs", "aurora", "radial-glow"], size=1.15),
-    "chaos": dict(arr=lambda r: r.sample(ARRIVALS, 5), paths=["zigzag", "lightning", "loop", "spiral"],
-                  bgs=["solid-gradient"], size=1.15),
-    "glitch": dict(arr=lambda r: ["glitch"] + r.sample(["wipe", "flicker", "zoom"], 2),
-                   paths=["zigzag", "circuit", "straight", "fly"],
-                   bgs=["solid-gradient", "subtle-grid", "radial-glow"], size=1.0),
-    "bounce": dict(arr=lambda r: ["hop"], paths=["fly"],
-                   bgs=["soft-particles", "floating-orbs", "solid-gradient"], size=1.1),
-    "orbit": dict(arr=lambda r: r.sample(["pop", "zoom", "spin", "fade"], 3), paths=["fly"],
-                  bgs=["radial-glow", "floating-orbs", "aurora", "solid-gradient"], size=1.1),
-    "wall": dict(arr=lambda r: r.sample(["pop", "slam", "wipe", "slide", "zoom"], 3), paths=["curve", "straight", "wave"],
-                 bgs=["subtle-grid", "solid-gradient", "radial-glow"], size=1.0),
-    "letter": dict(arr=lambda r: ["wipe", "fade", r.choice(["rise", "pop"])], paths=["curve", "loop", "wave", "spiral"],
-                   bgs=["solid-gradient", "radial-glow"], size=1.0, fonts=ROMANTIC_FONTS),
-    "spot": dict(arr=lambda r: ["fade", "rise", "pop"], paths=["fly"],
-                 bgs=["radial-glow", "solid-gradient"], size=1.15, fonts=ROMANTIC_FONTS),
-    "dream": dict(arr=lambda r: ["blurin", "fade", "rise"], paths=["curve", "wave", "spiral", "loop", "dotted"],
-                  bgs=["floating-orbs", "aurora", "soft-particles"], size=1.0, fonts=ROMANTIC_FONTS),
-    "stars": dict(arr=lambda r: r.sample(["fade", "zoom", "pop", "rise"], 3), paths=["straight", "straight", "curve"],
-                  bgs=["soft-particles", "floating-orbs", "aurora"], size=1.0, fonts=ROMANTIC_FONTS),
-    "shatter": dict(arr=lambda r: ["slam"], paths=["lightning", "straight", "fly"],
-                    bgs=["solid-gradient", "radial-glow", "subtle-grid"], size=1.2),
-    "tunnel": dict(arr=lambda r: ["pop"], paths=["fly"],
-                   bgs=["radial-glow", "floating-orbs", "solid-gradient"], size=1.1),
-    "ink": dict(arr=lambda r: ["wipe"] + r.sample(["drop", "slide", "spin", "pop"], 2),
-                paths=["curve", "wave", "straight", "loop", "spiral"],
-                bgs=["solid-gradient", "subtle-grid"], size=1.0),
-    "neon": dict(arr=lambda r: ["flicker"] + r.sample(["zoom", "glitch", "pop"], 2),
-                 paths=["circuit", "zigzag", "straight", "circuit"],
-                 bgs=["subtle-grid", "radial-glow", "solid-gradient", "floating-orbs"], size=1.0),
-}
+MODE_PALS = {c: p["palettes"] for c, p in PRESETS.items() if "palettes" in p}
+MODE_CFG = {c: p for c, p in PRESETS.items() if "arr" in p}
 
 
 def _shift_hex(h, deg):
@@ -337,7 +220,7 @@ def build_plan(lines, style, W, H):
     hue = float(hue_override) if hue_override not in (None, "Random", "") else (
         rfx.uniform(0, 360) if rfx.random() < .85 else 0.0)
     video_pals = [_hue_palette(p, hue + (0 if hue_override not in (None, "Random", "") else rfx.uniform(-25, 25)),
-                               mode not in ("ink", "paper", "letter"))
+                               PRESETS.get(mode, {}).get("tint_background", True))
                   for p in video_pals]
     size_mul = MODE_CFG[mode]["size"] if mode in MODE_CFG else 1
     fonts = styles.available_fonts()
@@ -627,6 +510,8 @@ const rnd=i=>{const x=Math.sin(i*12.9898+78.233)*43758.5453;return x-Math.floor(
 const hx=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 function mix(a,b,f){const A=hx(a),B=hx(b);return `rgb(${Math.round(A[0]+(B[0]-A[0])*f)},${Math.round(A[1]+(B[1]-A[1])*f)},${Math.round(A[2]+(B[2]-A[2])*f)})`;}
 
+const HOOKS={};
+__PRESET_JS__
 window.__fontPromises=Object.keys(D.fontFiles).map(n=>document.fonts.load('40px "'+n+'"'));
 
 const bg=document.getElementById('bg'),fx=document.getElementById('fx'),world=document.getElementById('world');
@@ -946,6 +831,7 @@ function tokState(k,t){
     const tsh=s.fx.text.shadow;
     st.shadow=tsh==='hard'?'5px 5px 0 rgba(0,0,0,.65)':(tsh==='long'?[...Array(12)].map((_,i)=>`${i+1}px ${i+1}px 0 rgba(0,0,0,.35)`).join(', '):'0 0 0 transparent');
   }
+  if(HOOKS.word) HOOKS.word(st,k,t);
   return st;
 }
 function applyTok(k,st,t){
@@ -1219,6 +1105,7 @@ function drawFX(t){
     ctx.restore();
   }
   if(ci_<0&&T.length&&T[0].start>1.2&&t<T[0].start&&MODE!=='spot') drawIntro(t,pal0);
+  if(HOOKS.background) HOOKS.background(ctx,t,pal0);
   if(MODE==='orbit'&&ci_>=0){const cs_=T[ci_], gapN=t>cs_.end+.3;
     ctx.save(); ctx.strokeStyle=pal0.accent; ctx.shadowColor=pal0.accent; ctx.shadowBlur=14; ctx.lineWidth=2;
     for(let r=1;r<=5;r++){const rx=200+75*r; ctx.globalAlpha=(gapN?.35:.12)*(1-.12*r); ctx.beginPath(); ctx.ellipse(W/2,H/2,rx,rx*.55,0,0,TAU); ctx.stroke();}
@@ -1408,6 +1295,7 @@ function drawFX(t){
           ctx.lineTo(k.x+Math.cos(an)*len*f-Math.sin(an)*j,k.y+Math.sin(an)*len*f+Math.cos(an)*j);}
         ctx.stroke();}
       ctx.restore();}
+    if(HOOKS.overWord) HOOKS.overWord(ctx,k,t,pal);
   }
 }
 
@@ -1466,6 +1354,7 @@ window.__setTime=function(t){
   if(MODE==='shatter'&&cs){const sh=14*Math.exp(-(t-cs.start)*10); cx+=sh*Math.sin(t*120); cy+=sh*Math.cos(t*95); cz+=.03*Math.exp(-(t-cs.start)*8);}
   { const cf=sec.fx.cam; cr+=cf.tilt; cz*=1+.02*(cf.zoom-1); cx+=cf.shake*4*Math.sin(t*37); cy+=cf.shake*4*Math.cos(t*41);
     if(sec.fx.trans==='zoom'&&si>0&&t-sec.start<.5) cz+=.16*Math.exp(-(t-sec.start)*9); }
+  if(HOOKS.camera){const cam={x:cx,y:cy,zoom:cz,rotate:cr}; HOOKS.camera(cam,t,cs); cx=cam.x; cy=cam.y; cz=cam.zoom; cr=cam.rotate;}
   world.style.transform=`translate(${cx}px,${cy}px) rotate(${cr}deg) scale(${cz})`;
   fx.style.transform=`translate(${-cx*.5}px,${-cy*.5}px) scale(${1+(cz-1)*.4+.05})`;
   /* giant ghost word behind a held word */
@@ -1502,5 +1391,6 @@ def build_html(lines, style, width, height):
     )
     html = (PAGE.replace("__FONTFACE__", fontface)
             .replace("__W__", str(width)).replace("__H__", str(height))
+            .replace("__PRESET_JS__", PRESETS.get(plan["mode"], {}).get("js", ""))
             .replace("__PLAN__", json.dumps(plan).replace("</", "<\\/")))
     return html, plan["total"]
