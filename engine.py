@@ -213,6 +213,7 @@ def build_plan(lines, style, W, H):
         mode = "pen-trail"
     pool = MODE_PALS.get(mode, styles.PALETTES)
     video_pals = rng.sample(pool, min(3, len(pool)))
+    raw_pals = video_pals
     manual_fx = style.get("fx_mode") == "manual"
     fx_overrides = style.get("fx_overrides", {}) if manual_fx else {}
     rfx = random.Random(seed * 65537 + 11)          # separate stream: extras never disturb the layout dice
@@ -222,6 +223,8 @@ def build_plan(lines, style, W, H):
     video_pals = [_hue_palette(p, hue + (0 if hue_override not in (None, "Random", "") else rfx.uniform(-25, 25)),
                                PRESETS.get(mode, {}).get("tint_background", True))
                   for p in video_pals]
+    if PRESETS.get(mode, {}).get("keep_colors") and hue_override in (None, "Random", ""):
+        video_pals = [dict(p) for p in raw_pals]
     size_mul = MODE_CFG[mode]["size"] if mode in MODE_CFG else 1
     fonts = styles.available_fonts()
     if mode in MODE_CFG and "fonts" in MODE_CFG[mode]:   # romantic styles: script/serif fonts + your fonts/ folder
