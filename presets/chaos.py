@@ -3,6 +3,7 @@ from presets._shared import ARRIVALS
 PRESET = {
     "name": "chaos-collage",
     "code": "chaos",
+    "category": "energetic",
     "order": 180,
     "palettes": [
     {"bg1": "#ff006e", "bg2": "#ffbe0b", "text": "#ffffff", "accent": "#3a86ff"},

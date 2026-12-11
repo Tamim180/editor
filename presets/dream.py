@@ -3,6 +3,7 @@ from presets._shared import ROMANTIC_FONTS
 PRESET = {
     "name": "dream-petals",
     "code": "dream",
+    "category": "romantic",
     "order": 120,
     "palettes": [
     {"bg1": "#ffd6e8", "bg2": "#e3c8ff", "text": "#5a2a4a", "accent": "#ff5c9a"},

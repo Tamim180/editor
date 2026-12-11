@@ -95,7 +95,7 @@ def choose_style_interactive():
         print(f"\n  Style: {describe_style(style)}\n")
         return style, "random"
     if mode.startswith("choose"):
-        name = ask_choice("Pick an edit style", list(styles.EDIT_STYLES), default="pen-trail")
+        name = ask_choice("Pick an edit style", styles.edit_menu(), default="artistic / pen-trail").split(" / ")[-1]
         seed = parse_seed(ask("Seed (blank = random)", default=""))
         style = make_style(styles.EDIT_STYLES[name], seed)
         print(f"\n  Style: {describe_style(style)}\n")

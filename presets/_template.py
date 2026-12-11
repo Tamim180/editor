@@ -5,6 +5,7 @@ PRESET = {
     "name": "my-style",     # CHANGE: name shown in the menu
     "code": "my-style",     # CHANGE: unique id
     "order": 1000,
+    "category": "sad",     # CHANGE: artistic, energetic, chill, romantic, sad or dark
     "palettes": [{"bg1": "#05010f", "bg2": "#140428", "text": "#ffffff", "accent": "#00f0ff"}],
     "arr": lambda r: r.sample(ARRIVALS, 3),
     "paths": ["curve", "wave"],

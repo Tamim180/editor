@@ -1,6 +1,7 @@
 PRESET = {
     "name": "neon-sign",
     "code": "neon",
+    "category": "chill",
     "order": 50,
     "palettes": [
     {"bg1": "#05010f", "bg2": "#140428", "text": "#ff4fd8", "accent": "#00f0ff"},

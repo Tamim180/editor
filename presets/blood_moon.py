@@ -1,6 +1,7 @@
 PRESET = {
     "name": "blood-moon",
     "code": "blood-moon",
+    "category": "dark",
     "order": 210,
     "palettes": [
         {"bg1": "#050001", "bg2": "#1f0206", "text": "#f4e9e9", "accent": "#c1121f"},

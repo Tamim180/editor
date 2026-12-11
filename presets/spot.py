@@ -3,6 +3,7 @@ from presets._shared import ROMANTIC_FONTS
 PRESET = {
     "name": "spotlight",
     "code": "spot",
+    "category": "romantic",
     "order": 100,
     "palettes": [
     {"bg1": "#2a0a1a", "bg2": "#5c1a3a", "text": "#ffe4ec", "accent": "#ff6b9d"},

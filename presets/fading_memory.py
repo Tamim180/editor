@@ -3,6 +3,7 @@ from presets._shared import ROMANTIC_FONTS
 PRESET = {
     "name": "fading-memory",
     "code": "fading-memory",
+    "category": "sad",
     "order": 200,
     "palettes": [
         {"bg1": "#141210", "bg2": "#2b2723", "text": "#ece4d8", "accent": "#b8a48c"},

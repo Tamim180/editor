@@ -1,6 +1,7 @@
 PRESET = {
     "name": "wave-rider",
     "code": "wave",
+    "category": "chill",
     "order": 150,
     "palettes": [
     {"bg1": "#03045e", "bg2": "#0077b6", "text": "#ffffff", "accent": "#00f5d4"},

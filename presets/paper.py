@@ -1,6 +1,7 @@
 PRESET = {
     "name": "paper-cutout",
     "code": "paper",
+    "category": "artistic",
     "order": 160,
     "palettes": [
     {"bg1": "#c9a77c", "bg2": "#b58a5a", "text": "#2b1d12", "accent": "#e4572e"},

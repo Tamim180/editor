@@ -3,6 +3,7 @@ from presets._shared import ROMANTIC_FONTS
 PRESET = {
     "name": "constellation",
     "code": "stars",
+    "category": "romantic",
     "order": 130,
     "palettes": [
     {"bg1": "#050816", "bg2": "#0d1b3a", "text": "#e8f0ff", "accent": "#ffd6a5"},

@@ -223,6 +223,17 @@ def list_templates():
 EDIT_STYLES = {p["name"]: c for c, p in EDIT_PRESETS.items()}
 
 
+CATEGORIES = ["artistic", "energetic", "chill", "romantic", "sad", "dark"]
+
+
+def edit_menu():
+    """'category / name' entries, grouped by category."""
+    def rank(item):
+        cat = EDIT_PRESETS[item[1]].get("category", "other")
+        return CATEGORIES.index(cat) if cat in CATEGORIES else len(CATEGORIES)
+    return [f"{EDIT_PRESETS[c].get('category', 'other')} / {n}" for n, c in sorted(EDIT_STYLES.items(), key=rank)]
+
+
 def edit_label(code):
     for name, c in EDIT_STYLES.items():
         if c == code:

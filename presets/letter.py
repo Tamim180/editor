@@ -3,6 +3,7 @@ from presets._shared import ROMANTIC_FONTS
 PRESET = {
     "name": "love-letter",
     "code": "letter",
+    "category": "romantic",
     "order": 110,
     "palettes": [
     {"bg1": "#f6e9d7", "bg2": "#e8d2b5", "text": "#3b1f2b", "accent": "#b5294e"},

@@ -1,6 +1,7 @@
 PRESET = {
     "name": "elastic-bounce",
     "code": "bounce",
+    "category": "energetic",
     "order": 70,
     "palettes": [
     {"bg1": "#ffe5ec", "bg2": "#ffc2d1", "text": "#3a0ca3", "accent": "#ff006e"},

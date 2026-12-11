@@ -1,6 +1,7 @@
 PRESET = {
     "name": "static-void",
     "code": "static-void",
+    "category": "dark",
     "order": 220,
     "palettes": [
         {"bg1": "#000000", "bg2": "#0b0b0d", "text": "#f2f2f2", "accent": "#8d99a6"},

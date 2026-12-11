@@ -1,6 +1,7 @@
 PRESET = {
     "name": "orbit-words",
     "code": "orbit",
+    "category": "chill",
     "order": 80,
     "arr": lambda r: r.sample(["pop", "zoom", "spin", "fade"], 3),
     "paths": ["fly"],

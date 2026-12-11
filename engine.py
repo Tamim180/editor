@@ -30,6 +30,7 @@ import zlib
 import styles
 from presets import PRESETS
 from presets._shared import ARRIVALS
+from presets._variety import JS as VARIETY_JS
 
 IDLES = ["breathe", "wobble", "drift", "orbit", "pulse"]
 PATH_TYPES = ["curve", "zigzag", "spiral", "loop", "wave", "lightning", "straight", "dotted", "fly"]
@@ -460,7 +461,7 @@ def build_plan(lines, style, W, H):
         sec["end"] = sections[si + 1]["start"] if si + 1 < len(sections) else total
         del sec["first"]
 
-    return {"mode": mode, "seed": seed % 99991, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections,
+    return {"mode": mode, "category": PRESETS.get(mode, {}).get("category", ""), "seed": seed % 99991, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections,
             "fontFiles": font_files, "total": total}
 
 
@@ -514,7 +515,8 @@ const rnd=i=>{const x=Math.sin(i*12.9898+78.233)*43758.5453;return x-Math.floor(
 const hx=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
 function mix(a,b,f){const A=hx(a),B=hx(b);return `rgb(${Math.round(A[0]+(B[0]-A[0])*f)},${Math.round(A[1]+(B[1]-A[1])*f)},${Math.round(A[2]+(B[2]-A[2])*f)})`;}
 
-const HOOKS={};
+const HOOKS={}, VAR={};
+__VARIETY_JS__
 __PRESET_JS__
 window.__fontPromises=Object.keys(D.fontFiles).map(n=>document.fonts.load('40px "'+n+'"'));
 
@@ -835,6 +837,7 @@ function tokState(k,t){
     const tsh=s.fx.text.shadow;
     st.shadow=tsh==='hard'?'5px 5px 0 rgba(0,0,0,.65)':(tsh==='long'?[...Array(12)].map((_,i)=>`${i+1}px ${i+1}px 0 rgba(0,0,0,.35)`).join(', '):'0 0 0 transparent');
   }
+  VAR.word(st,k,t);
   if(HOOKS.word) HOOKS.word(st,k,t);
   return st;
 }
@@ -1109,6 +1112,7 @@ function drawFX(t){
     ctx.restore();
   }
   if(ci_<0&&T.length&&T[0].start>1.2&&t<T[0].start&&MODE!=='spot') drawIntro(t,pal0);
+  VAR.background(ctx,t);
   if(HOOKS.background) HOOKS.background(ctx,t,pal0);
   if(MODE==='orbit'&&ci_>=0){const cs_=T[ci_], gapN=t>cs_.end+.3;
     ctx.save(); ctx.strokeStyle=pal0.accent; ctx.shadowColor=pal0.accent; ctx.shadowBlur=14; ctx.lineWidth=2;
@@ -1358,7 +1362,7 @@ window.__setTime=function(t){
   if(MODE==='shatter'&&cs){const sh=14*Math.exp(-(t-cs.start)*10); cx+=sh*Math.sin(t*120); cy+=sh*Math.cos(t*95); cz+=.03*Math.exp(-(t-cs.start)*8);}
   { const cf=sec.fx.cam; cr+=cf.tilt; cz*=1+.02*(cf.zoom-1); cx+=cf.shake*4*Math.sin(t*37); cy+=cf.shake*4*Math.cos(t*41);
     if(sec.fx.trans==='zoom'&&si>0&&t-sec.start<.5) cz+=.16*Math.exp(-(t-sec.start)*9); }
-  if(HOOKS.camera){const cam={x:cx,y:cy,zoom:cz,rotate:cr}; HOOKS.camera(cam,t,cs); cx=cam.x; cy=cam.y; cz=cam.zoom; cr=cam.rotate;}
+  {const cam={x:cx,y:cy,zoom:cz,rotate:cr}; if(MODE!=='wall'&&MODE!=='tunnel') VAR.camera(cam,t); if(HOOKS.camera) HOOKS.camera(cam,t,cs); cx=cam.x; cy=cam.y; cz=cam.zoom; cr=cam.rotate;}
   world.style.transform=`translate(${cx}px,${cy}px) rotate(${cr}deg) scale(${cz})`;
   fx.style.transform=`translate(${-cx*.5}px,${-cy*.5}px) scale(${1+(cz-1)*.4+.05})`;
   /* giant ghost word behind a held word */
@@ -1395,6 +1399,7 @@ def build_html(lines, style, width, height):
     )
     html = (PAGE.replace("__FONTFACE__", fontface)
             .replace("__W__", str(width)).replace("__H__", str(height))
+            .replace("__VARIETY_JS__", VARIETY_JS)
             .replace("__PRESET_JS__", PRESETS.get(plan["mode"], {}).get("js", ""))
             .replace("__PLAN__", json.dumps(plan).replace("</", "<\\/")))
     return html, plan["total"]

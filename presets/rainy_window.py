@@ -3,6 +3,7 @@ from presets._shared import ROMANTIC_FONTS
 PRESET = {
     "name": "rainy-window",
     "code": "rainy-window",
+    "category": "sad",
     "order": 190,
     "palettes": [
         {"bg1": "#0a1018", "bg2": "#1c2b3a", "text": "#dce8f2", "accent": "#7fa7c9"},

@@ -146,7 +146,7 @@ class RenderWorker(QObject):
             style = app.make_style("random", seed)
             pick = "random"
         elif style_mode == "edit":
-            code = styles.EDIT_STYLES.get(c.get("editStyle"), "pen-trail")
+            code = styles.EDIT_STYLES.get(str(c.get("editStyle", "")).split(" / ")[-1], "pen-trail")
             style = app.make_style(code, seed)
             pick = code
         elif style_mode == "template":
@@ -454,7 +454,7 @@ def main():
     engine = QQmlApplicationEngine()
     bridge = GuiBridge()
     engine.rootContext().setContextProperty("backend", bridge)
-    engine.rootContext().setContextProperty("editStyles", list(styles.EDIT_STYLES))
+    engine.rootContext().setContextProperty("editStyles", styles.edit_menu())
     engine.rootContext().setContextProperty("presets", styles.list_legacy_presets())
 
     qml = Path(__file__).parent / "qml" / "Main.qml"

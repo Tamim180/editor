@@ -1,6 +1,7 @@
 PRESET = {
     "name": "comic-pop",
     "code": "comic",
+    "category": "energetic",
     "order": 140,
     "palettes": [
     {"bg1": "#ffe14d", "bg2": "#ffc300", "text": "#111111", "accent": "#e63946"},

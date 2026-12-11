@@ -1,6 +1,7 @@
 PRESET = {
     "name": "ink-brush",
     "code": "ink",
+    "category": "artistic",
     "order": 40,
     "palettes": [
     {"bg1": "#f4efe6", "bg2": "#e6dcc8", "text": "#111111", "accent": "#d62828"},
