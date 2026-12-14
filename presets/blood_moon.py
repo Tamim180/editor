@@ -1,35 +1,29 @@
+from presets._color import make_palette
+from presets._shared import ROMANTIC_FONTS
+
+
+def _pal(r):
+    return make_palette(r, **dict(hues=r.choice([(0.96, 1.02), (0.0, 0.06), (0.9, 0.97), (0.75, 0.85)]), bg_s=(.5, .95), bg_l=(.015, .06), accent_s=(.7, 1.0), accent_l=(.35, .52), text_s=(0, .2), text_l=(.88, .95), accent_offsets=(0.0, .03, -.03, .06, -.06)))
+
+
 PRESET = {
     "name": "blood-moon",
     "code": "blood-moon",
     "category": "dark",
     "order": 210,
-    "palettes": [
-        {"bg1": "#050001", "bg2": "#1f0206", "text": "#f4e9e9", "accent": "#c1121f"},
-        {"bg1": "#030000", "bg2": "#170308", "text": "#ffffff", "accent": "#a4161a"},
-        {"bg1": "#070100", "bg2": "#240a02", "text": "#fff0e4", "accent": "#d9480f"},
-        {"bg1": "#040006", "bg2": "#16031c", "text": "#f6eaff", "accent": "#9d174d"},
-    ],
+    "palette_fn": _pal,
     "keep_colors": True,
-    "arr": lambda r: r.sample(["fade", "zoom", "slam", "pop", "drop", "letters"], 3),
-    "paths": ["fly", "lightning", "spiral", "curve"],
-    "bgs": ["solid-gradient", "radial-glow"],
-    "size": 1.15,
+    "arr": lambda r: r.sample(["fade", "zoom", "slam", "pop", "drop", "letters", "flicker", "wipe"], 3),
+    "paths": ["fly", "lightning", "spiral", "curve", "zigzag", "dotted"],
+    "bgs": ["solid-gradient", "radial-glow", "aurora", "floating-orbs"],
+    "size": (1.05, 1.3),
+    "fonts": ["Impact, 'Arial Narrow Bold', sans-serif", "Georgia, 'Times New Roman', serif", "'Arial Black', Arial, sans-serif", "'Courier New', Courier, monospace"],
     "js": r"""
 const V=i=>rnd((D.seed%9973)*1.37+i*17.31);
 const pick=(a,i)=>a[Math.floor(V(i)*a.length)%a.length];
 const between=(a,b,i)=>a+(b-a)*V(i);
 const secAt=t=>{let n=0; for(let i=0;i<SE.length;i++) if(SE[i].start<=t) n=i; return n;};
 const SV=(si,i)=>rnd((D.seed%9973)*1.37+SE[si].key*.77+i*31.7);
-if(!MANUAL_FX){
-  T.forEach(k=>{k.emph=false; k.ring=k.ring&&k.seed%4===0; k.underline=k.underline&&k.seed%3===0; if(k.seed%3) k.burstT=null;});
-  SE.forEach((s,si)=>{
-    const q=(a,i)=>a[Math.floor(SV(si,i)*a.length)%a.length];
-    s.fx.trans=q(['none','none','zoom'],1); s.fx.cam.shake=0; s.fx.cam.tilt=q([0,0,-2,2],2);
-    s.fx.overlay=q(['none','grain','light','scan'],3); s.fx.exit=q(['fade','blur','slide-down','slide-up','zoom-out'],4);
-    s.fx.decor.shape=q(['none','none','dot','line','ring'],5); s.fx.decor.n=Math.min(s.fx.decor.n,14); s.fx.decor.alpha=.25;
-    s.fx.burst=q(['spark','ring','petal','circle'],6); s.fx.text.skew=0;
-  });
-}
 
 const shape=pick(['eclipse','crescent','full','rings','rays'],1), flow=pick(['rise','fall','drift','swirl'],2);
 const embers=Math.floor(between(30,130,3));

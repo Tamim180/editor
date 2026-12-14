@@ -1,7 +1,6 @@
 PRESET = {
     "name": "liquid-morph",
     "code": "liquid",
-    "category": "chill",
     "order": 170,
     "palettes": [
     {"bg1": "#12002b", "bg2": "#4b1d8f", "text": "#ffffff", "accent": "#ff7ae6"},

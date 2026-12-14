@@ -1,38 +1,29 @@
+from presets._color import make_palette
 from presets._shared import ROMANTIC_FONTS
+
+
+def _pal(r):
+    return make_palette(r, **dict(hues=r.choice([(0.45, 0.78), (0.45, 0.78), (0.0, 1.0)]), bg_s=(.2, .55), bg_l=(.04, .1), accent_s=(.3, .55), accent_l=(.6, .75), text_s=(.05, .3), text_l=(.88, .95)))
+
 
 PRESET = {
     "name": "rainy-window",
     "code": "rainy-window",
     "category": "sad",
     "order": 190,
-    "palettes": [
-        {"bg1": "#0a1018", "bg2": "#1c2b3a", "text": "#dce8f2", "accent": "#7fa7c9"},
-        {"bg1": "#0d0f14", "bg2": "#252a38", "text": "#e6e8f0", "accent": "#8c9ac4"},
-        {"bg1": "#07140f", "bg2": "#173028", "text": "#e2f2ea", "accent": "#79b8a0"},
-        {"bg1": "#100d1a", "bg2": "#2a2342", "text": "#ece8fa", "accent": "#9d8fd0"},
-    ],
+    "palette_fn": _pal,
     "keep_colors": True,
-    "arr": lambda r: r.sample(["blurin", "fade", "rise", "drop", "wipe"], 3),
-    "paths": ["fly", "curve", "wave", "dotted"],
-    "bgs": ["solid-gradient", "radial-glow", "floating-orbs", "aurora"],
-    "size": 1.0,
-    "fonts": ROMANTIC_FONTS,
+    "arr": lambda r: r.sample(["blurin", "fade", "rise", "drop", "wipe", "letters", "pop", "slide"], 3),
+    "paths": ["fly", "curve", "wave", "dotted", "loop", "spiral"],
+    "bgs": ["solid-gradient", "radial-glow", "floating-orbs", "aurora", "soft-particles"],
+    "size": (0.95, 1.15),
+    "fonts": ROMANTIC_FONTS + ["'Courier New', Courier, monospace", "Verdana, Geneva, sans-serif"],
     "js": r"""
 const V=i=>rnd((D.seed%9973)*1.37+i*17.31);
 const pick=(a,i)=>a[Math.floor(V(i)*a.length)%a.length];
 const between=(a,b,i)=>a+(b-a)*V(i);
 const secAt=t=>{let n=0; for(let i=0;i<SE.length;i++) if(SE[i].start<=t) n=i; return n;};
 const SV=(si,i)=>rnd((D.seed%9973)*1.37+SE[si].key*.77+i*31.7);
-if(!MANUAL_FX){
-  T.forEach(k=>{k.emph=false; k.ring=k.ring&&k.seed%4===0; k.underline=k.underline&&k.seed%3===0; if(k.seed%3) k.burstT=null;});
-  SE.forEach((s,si)=>{
-    const q=(a,i)=>a[Math.floor(SV(si,i)*a.length)%a.length];
-    s.fx.trans=q(['none','none','zoom'],1); s.fx.cam.shake=0; s.fx.cam.tilt=q([0,0,-2,2],2);
-    s.fx.overlay=q(['none','grain','light','scan'],3); s.fx.exit=q(['fade','blur','slide-down','slide-up','zoom-out'],4);
-    s.fx.decor.shape=q(['none','none','dot','line','ring'],5); s.fx.decor.n=Math.min(s.fx.decor.n,14); s.fx.decor.alpha=.25;
-    s.fx.burst=q(['spark','ring','petal','circle'],6); s.fx.text.skew=0;
-  });
-}
 
 const slant=between(-.4,.4,1), speed=between(.55,1.35,2), count=Math.floor(between(70,260,3));
 const extra=pick(['ripples','lightning','droplets','none'],4), sink=pick([1,1,-.5,0],5);

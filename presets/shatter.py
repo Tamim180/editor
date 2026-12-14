@@ -1,7 +1,6 @@
 PRESET = {
     "name": "shatter-cut",
     "code": "shatter",
-    "category": "energetic",
     "order": 20,
     "arr": lambda r: ["slam"],
     "paths": ["lightning", "straight", "fly"],

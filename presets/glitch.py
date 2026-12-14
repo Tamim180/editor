@@ -1,7 +1,6 @@
 PRESET = {
     "name": "glitch-tape",
     "code": "glitch",
-    "category": "energetic",
     "order": 60,
     "palettes": [
     {"bg1": "#07070c", "bg2": "#14101f", "text": "#ffffff", "accent": "#ff2d95"},

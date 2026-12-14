@@ -4,33 +4,13 @@
 from __future__ import annotations
 
 import re
-import importlib
-import sys
 import tempfile
-import types
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 import styles
 from lrc_parser import LyricLine
-
-try:
-    importlib.import_module("presets._variety")
-except ModuleNotFoundError as error:
-    if error.name != "presets._variety":
-        raise
-    # The current workspace's engine imports this removed shared-effects module.
-    # Keep preview generation usable and visible about the missing shared hooks;
-    # each preset's own JS effects are still loaded normally.
-    variety_stub = types.ModuleType("presets._variety")
-    variety_stub.JS = (
-        "VAR.word=(st,k,t)=>{}; VAR.background=(ctx,t)=>{}; "
-        "VAR.camera=(camera,t)=>camera;"
-    )
-    sys.modules["presets._variety"] = variety_stub
-    print("WARNING: presets/_variety.py is missing; preview frames omit its shared variation effects.",
-          file=sys.stderr)
 
 import engine
 import renderer
