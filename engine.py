@@ -213,7 +213,8 @@ def build_plan(lines, style, W, H):
     if mode not in MODE_CFG:
         mode = "pen-trail"
     pool = MODE_PALS.get(mode, styles.PALETTES)
-    video_pals = rng.sample(pool, min(3, len(pool)))
+    pfn = PRESETS.get(mode, {}).get("palette_fn")      # presets can generate fresh random palettes per seed
+    video_pals = [pfn(rng) for _ in range(3)] if pfn else rng.sample(pool, min(3, len(pool)))
     raw_pals = video_pals
     manual_fx = style.get("fx_mode") == "manual"
     fx_overrides = style.get("fx_overrides", {}) if manual_fx else {}
@@ -227,6 +228,8 @@ def build_plan(lines, style, W, H):
     if PRESETS.get(mode, {}).get("keep_colors") and hue_override in (None, "Random", ""):
         video_pals = [dict(p) for p in raw_pals]
     size_mul = MODE_CFG[mode]["size"] if mode in MODE_CFG else 1
+    if isinstance(size_mul, (tuple, list)):             # presets can give a (min, max) size range
+        size_mul = random.Random(seed * 3571 + 5).uniform(size_mul[0], size_mul[1])
     fonts = styles.available_fonts()
     if mode in MODE_CFG and "fonts" in MODE_CFG[mode]:   # romantic styles: script/serif fonts + your fonts/ folder
         fonts = MODE_CFG[mode]["fonts"] + [f for f in fonts if f.startswith("file:")]
@@ -1042,6 +1045,7 @@ function drawTop(t){
         g.addColorStop(0,rgba(P.accent,.28)); g.addColorStop(1,rgba(P.accent,0)); c2.fillStyle=g; c2.fillRect(0,0,W,H);} break;}
   }
   c2.restore();
+  if(HOOKS.top) HOOKS.top(c2,t,P,si);
 }
 function drawHead(kind,x,y,pv,pal){
   ctx.fillStyle='#fff'; ctx.strokeStyle='#fff'; ctx.shadowBlur=30; ctx.lineWidth=3;

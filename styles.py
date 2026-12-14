@@ -99,7 +99,6 @@ def normalize(style):
 PRESETS = {
     "pen-trail": {"edit": "pen-trail"},
     "shatter-cut": {"edit": "shatter"},
-    "zoom-tunnel": {"edit": "tunnel"},
     "ink-brush": {"edit": "ink"},
     "neon-sign": {"edit": "neon"},
     "love-letter": {"edit": "letter"},
@@ -108,10 +107,7 @@ PRESETS = {
     "constellation": {"edit": "stars"},
     "glitch-tape": {"edit": "glitch"},
     "comic-pop": {"edit": "comic"},
-    "wave-rider": {"edit": "wave"},
     "paper-cutout": {"edit": "paper"},
-    "liquid-morph": {"edit": "liquid"},
-    "chaos-collage": {"edit": "chaos"},
     "elastic-bounce": {"edit": "bounce"},
     "orbit-words": {"edit": "orbit"},
     "typo-wall": {"edit": "wall"},

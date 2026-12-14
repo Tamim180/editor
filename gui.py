@@ -146,7 +146,7 @@ class RenderWorker(QObject):
             style = app.make_style("random", seed)
             pick = "random"
         elif style_mode == "edit":
-            code = styles.EDIT_STYLES.get(str(c.get("editStyle", "")).split(" / ")[-1], "pen-trail")
+            code = styles.EDIT_STYLES.get(c.get("editStyle"), "pen-trail")
             style = app.make_style(code, seed)
             pick = code
         elif style_mode == "template":
@@ -236,6 +236,24 @@ class GuiBridge(QObject):
     @Property("QVariantList", notify=templatesChanged)
     def templateNames(self):
         return styles.list_templates()
+
+    @Property("QVariantList", notify=templatesChanged)
+    def stylePreviews(self):
+        root = Path(__file__).resolve().parent / "previews" / "styles"
+        previews = []
+        for name in styles.EDIT_STYLES:
+            key = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")
+            path = root / f"edit_{key}.png"
+            if path.is_file():
+                previews.append({"kind": "edit", "name": name,
+                                 "source": QUrl.fromLocalFile(str(path)).toString()})
+        for name in styles.list_legacy_presets():
+            key = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")
+            path = root / f"classic_{key}.png"
+            if path.is_file():
+                previews.append({"kind": "classic", "name": name,
+                                 "source": QUrl.fromLocalFile(str(path)).toString()})
+        return previews
 
     @Property(str, notify=logChanged)
     def logText(self):
@@ -454,7 +472,7 @@ def main():
     engine = QQmlApplicationEngine()
     bridge = GuiBridge()
     engine.rootContext().setContextProperty("backend", bridge)
-    engine.rootContext().setContextProperty("editStyles", styles.edit_menu())
+    engine.rootContext().setContextProperty("editStyles", list(styles.EDIT_STYLES))
     engine.rootContext().setContextProperty("presets", styles.list_legacy_presets())
 
     qml = Path(__file__).parent / "qml" / "Main.qml"

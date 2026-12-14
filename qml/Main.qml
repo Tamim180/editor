@@ -86,6 +86,27 @@ ApplicationWindow {
         root.fxSelections = next
     }
 
+    function stylePreviewSource(kind, name) {
+        const items = backend.stylePreviews
+        for (let i = 0; i < items.length; ++i) {
+            if (items[i].kind === kind && items[i].name === name) return items[i].source
+        }
+        return ""
+    }
+
+    readonly property string selectedPreviewName: {
+        if (styleMode.currentIndex === 0) return "Random example · Pen Trail"
+        if (styleMode.currentIndex === 1) return editStyle.currentText
+        if (styleMode.currentIndex === 3) return classicStyle.currentText
+        return "Saved template"
+    }
+    readonly property string selectedPreviewSource: {
+        if (styleMode.currentIndex === 0) return stylePreviewSource("edit", "pen-trail")
+        if (styleMode.currentIndex === 1) return stylePreviewSource("edit", editStyle.currentText)
+        if (styleMode.currentIndex === 3) return stylePreviewSource("classic", classicStyle.currentText)
+        return ""
+    }
+
     Timer {
         interval: 90
         running: true
@@ -390,6 +411,56 @@ ApplicationWindow {
                                     background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border }
                                 }
                                 TextField { id: seedField; Layout.preferredWidth: 125; placeholderText: "Seed (optional)"; visible: styleMode.currentIndex < 2; palette.text: root.text; palette.placeholderText: "#696985"; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 14
+                                visible: styleMode.currentIndex !== 2
+                                Rectangle {
+                                    Layout.preferredWidth: 174
+                                    Layout.preferredHeight: 98
+                                    radius: 10
+                                    color: "#090914"
+                                    border.color: root.border
+                                    clip: true
+                                    Image {
+                                        anchors.fill: parent
+                                        source: root.selectedPreviewSource
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Text { text: root.selectedPreviewName; color: root.text; font.pixelSize: 13; font.bold: true }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Representative landscape frame. The actual video animates continuously."
+                                        color: root.muted; font.pixelSize: 10; wrapMode: Text.WordWrap
+                                    }
+                                    Button {
+                                        text: "COMPARE ALL STYLES"
+                                        onClicked: styleGallery.open()
+                                        background: Rectangle { radius: 9; color: "#282442"; border.color: "#4b3972" }
+                                        contentItem: Text {
+                                            text: parent.text; color: root.violet; font.pixelSize: 10; font.bold: true
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: styleMode.currentIndex === 2
+                                Text { Layout.fillWidth: true; text: "Choose a saved template, or browse the built-in style gallery."; color: root.muted; font.pixelSize: 10; wrapMode: Text.WordWrap }
+                                Button {
+                                    text: "STYLE GALLERY"
+                                    onClicked: styleGallery.open()
+                                    background: Rectangle { radius: 9; color: "#282442"; border.color: "#4b3972" }
+                                    contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+                                }
                             }
                             RowLayout {
                                 Layout.fillWidth: true
@@ -741,6 +812,86 @@ ApplicationWindow {
         onOpened: {
             templateNameField.text = ""
             templateStatus.text = ""
+        }
+    }
+
+    Dialog {
+        id: styleGallery
+        modal: true
+        focus: true
+        x: (root.width - width) / 2
+        y: (root.height - height) / 2
+        width: Math.min(root.width - 36, 820)
+        height: Math.min(root.height - 36, 650)
+        title: "Built-in style gallery"
+        standardButtons: Dialog.Close
+        background: Rectangle { radius: 16; color: "#10101d"; border.color: root.border }
+        contentItem: GridView {
+            id: previewGrid
+            clip: true
+            cellWidth: 190
+            cellHeight: 164
+            model: backend.stylePreviews
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: Item {
+                width: previewGrid.cellWidth
+                height: previewGrid.cellHeight
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    radius: 11
+                    color: "#19192d"
+                    border.color: root.border
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 5
+                        Image {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredHeight: 102
+                            source: modelData.source
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: true
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.name
+                            color: root.text
+                            font.pixelSize: 10
+                            font.bold: true
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.kind === "edit" ? "EDIT STYLE" : "CLASSIC PRESET"
+                            color: modelData.kind === "edit" ? root.violet : root.cyan
+                            font.pixelSize: 8
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (modelData.kind === "edit") {
+                            styleMode.currentIndex = 1
+                            for (let i = 0; i < editStyles.length; ++i)
+                                if (editStyles[i] === modelData.name) editStyle.currentIndex = i
+                        } else {
+                            styleMode.currentIndex = 3
+                            for (let i = 0; i < presets.length; ++i)
+                                if (presets[i] === modelData.name) classicStyle.currentIndex = i
+                        }
+                        styleGallery.close()
+                    }
+                }
+            }
         }
     }
 }
