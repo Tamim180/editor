@@ -11,4 +11,5 @@ const curTok=t=>{let c=null; for(const k of T){ if(k.start<=t) c=k; else break; 
 const activity=t=>{let a=0; for(const k of T){ if(k.start>t) break; if(t<=k.end) return 1; a=Math.max(a,Math.exp(-(t-k.end)*2.5)); } return a;};
 const heldAt=t=>{for(const k of T){ if(k.start>t) break; if(k.held&&t<=k.end) return clamp((t-k.start)/Math.max(k.end-k.start,.1)); } return 0;};
 const wrap=(v,m)=>((v%m)+m)%m;
+const mixa=(a,b,f,al)=>{const A=hx(a),B=hx(b);return `rgba(${Math.round(A[0]+(B[0]-A[0])*f)},${Math.round(A[1]+(B[1]-A[1])*f)},${Math.round(A[2]+(B[2]-A[2])*f)},${al})`;};
 """

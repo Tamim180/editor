@@ -1,0 +1,921 @@
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..7a60b85
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,2 @@
++__pycache__/
++*.pyc
+diff --git a/presets/_color.py b/presets/_color.py
+index 35a65a4..da66fa0 100644
+--- a/presets/_color.py
++++ b/presets/_color.py
+@@ -7,6 +7,28 @@ def _hex(h, s, l):
+     return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+ 
+ 
++def _lum(hexc):
++    v = [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
++    v = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in v]
++    return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
++
++
++def contrast(a, b):
++    la, lb = _lum(a), _lum(b)
++    return (max(la, lb) + .05) / (min(la, lb) + .05)
++
++
++def _readable(h, s, l, bgs, minc, lighter):
++    """Nudge lightness until the colour has enough contrast against every background colour."""
++    c = _hex(h, s, l)
++    for _ in range(24):
++        if all(contrast(c, b) >= minc for b in bgs):
++            return c
++        l = max(0.0, min(1.0, l + (.03 if lighter else -.03)))
++        c = _hex(h, s, l)
++    return c
++
++
+ def make_palette(r, hues=(0.0, 1.0), bg_s=(.3, .8), bg_l=(.04, .1), accent_s=(.6, 1.0),
+                  accent_l=(.55, .7), text_l=(.9, .97), text_s=(0.0, .25), light=False,
+                  accent_offsets=(0.0, .5, .33, -.33, .08, -.08, .17, -.17)):
+@@ -16,6 +38,6 @@ def make_palette(r, hues=(0.0, 1.0), bg_s=(.3, .8), bg_l=(.04, .1), accent_s=(.6
+     bg1 = _hex(h, r.uniform(*bg_s), r.uniform(*bg_l))
+     bg2 = _hex(h + r.uniform(-.06, .06), r.uniform(*bg_s),
+                r.uniform(*bg_l) + (-1 if light else 1) * r.uniform(.04, .1))
+-    text = _hex(h + r.uniform(-.05, .05), r.uniform(*text_s), r.uniform(*text_l))
+-    accent = _hex(h + r.choice(accent_offsets), r.uniform(*accent_s), r.uniform(*accent_l))
++    text = _readable(h + r.uniform(-.05, .05), r.uniform(*text_s), r.uniform(*text_l), (bg1, bg2), 7.0, not light)
++    accent = _readable(h + r.choice(accent_offsets), r.uniform(*accent_s), r.uniform(*accent_l), (bg1, bg2), 3.0, not light)
+     return {"bg1": bg1, "bg2": bg2, "text": text, "accent": accent}
+diff --git a/presets/_rand.py b/presets/_rand.py
+index 14fbe64..b0a467e 100644
+--- a/presets/_rand.py
++++ b/presets/_rand.py
+@@ -11,4 +11,5 @@ const curTok=t=>{let c=null; for(const k of T){ if(k.start<=t) c=k; else break;
+ const activity=t=>{let a=0; for(const k of T){ if(k.start>t) break; if(t<=k.end) return 1; a=Math.max(a,Math.exp(-(t-k.end)*2.5)); } return a;};
+ const heldAt=t=>{for(const k of T){ if(k.start>t) break; if(k.held&&t<=k.end) return clamp((t-k.start)/Math.max(k.end-k.start,.1)); } return 0;};
+ const wrap=(v,m)=>((v%m)+m)%m;
++const mixa=(a,b,f,al)=>{const A=hx(a),B=hx(b);return `rgba(${Math.round(A[0]+(B[0]-A[0])*f)},${Math.round(A[1]+(B[1]-A[1])*f)},${Math.round(A[2]+(B[2]-A[2])*f)},${al})`;};
+ """
+diff --git a/presets/aurora.py b/presets/aurora.py
+new file mode 100644
+index 0000000..ac9cd14
+--- /dev/null
++++ b/presets/aurora.py
+@@ -0,0 +1,42 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    hues = r.choice([(.3, .5), (.45, .7), (.7, .9), (0.0, 1.0)])
++    return make_palette(r, hues=hues, bg_s=(.4, .8), bg_l=(.02, .07), accent_s=(.7, 1.0), accent_l=(.5, .66),
++                        accent_offsets=(0.0, .12, -.12, .25, -.25))
++
++
++PRESET = {
++    "name": "aurora", "code": "aurora", "category": "chill", "order": 330,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "blurin", "rise", "slide", "wipe", "pop"], 3),
++    "paths": ["curve", "wave", "fly", "loop", "spiral"],
++    "bgs": ["solid-gradient", "radial-glow"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Trebuchet MS', sans-serif", "Georgia, 'Times New Roman', serif", "Verdana, Geneva, sans-serif",
++              "'Palatino Linotype', Palatino, serif"],
++    "js": RJS + r"""
++const nBand=Math.floor(between(3,6,1)), spd=between(.05,.16,2), amp=between(.05,.13,3), baseY=between(.18,.42,4),
++  curtain=between(.22,.4,5), starsOn=pick([0,1,1],6), rip=between(.004,.012,7);
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save();
++  if(starsOn){ctx.fillStyle=pal.text; for(let i=0;i<80;i++){ctx.globalAlpha=.2+.6*rnd(i)*(.5+.5*Math.sin(t*1.5+i)); ctx.fillRect(rnd(i+1+D.seed%71)*W,rnd(i+9)*H*.7,2,2);}}
++  ctx.globalCompositeOperation='screen';
++  for(let b=0;b<nBand;b++){
++    const top=x=>H*(baseY+.04*b)+H*amp*Math.sin(x*rip+t*spd*3+b*1.7)+H*amp*.4*Math.sin(x*rip*2.3-t*spd*2+b);
++    const hgt=x=>H*curtain*(.6+.4*Math.sin(x*.004+t*.3+b));
++    const g=ctx.createLinearGradient(0,H*(baseY-amp),0,H*(baseY+amp+curtain+.2));
++    const c0=b%2?0:.55;
++    g.addColorStop(0,mixa(pal.accent,pal.text,c0,.5)); g.addColorStop(1,mixa(pal.accent,pal.text,c0,0));
++    ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(0,top(0));
++    for(let x=0;x<=W;x+=16) ctx.lineTo(x,top(x));
++    for(let x=W;x>=0;x-=16) ctx.lineTo(x,top(x)+hgt(x));
++    ctx.closePath(); ctx.fill();
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 22px ${P.accent}, 0 3px 14px rgba(0,0,0,.6)`;};
++""",
++}
+diff --git a/presets/campfire.py b/presets/campfire.py
+new file mode 100644
+index 0000000..6f5b0fd
+--- /dev/null
++++ b/presets/campfire.py
+@@ -0,0 +1,46 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=r.choice([(0.0, .1), (0.02, .12), (.95, 1.04)]), bg_s=(.4, .8), bg_l=(.02, .07),
++                        accent_s=(.85, 1.0), accent_l=(.5, .62), text_l=(.9, .97), accent_offsets=(0.0, .03, -.03, .06))
++
++
++PRESET = {
++    "name": "campfire", "code": "campfire", "category": "romantic", "order": 390,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "rise", "blurin", "pop", "slide", "letters", "wipe"], 3),
++    "paths": ["curve", "wave", "fly", "dotted", "loop"],
++    "bgs": ["solid-gradient", "radial-glow"],
++    "size": (1.0, 1.2),
++    "fonts": ["Georgia, 'Times New Roman', serif", "'Palatino Linotype', Palatino, serif", "'Trebuchet MS', sans-serif",
++              "'Brush Script MT', 'Segoe Script', cursive"],
++    "js": RJS + r"""
++const nEmb=Math.floor(between(30,80,1)), fxp=between(.3,.7,2), flameH=between(.12,.26,3), flick=between(3,7,4), smoke=pick([0,1],5), windK=between(-40,40,6);
++HOOKS.background=(ctx,t,pal)=>{
++  const cx=W*fxp, cy=H*.96, f=.85+.15*Math.sin(t*flick)+.1*Math.sin(t*flick*2.3+1);
++  ctx.save(); ctx.globalCompositeOperation='screen';
++  let g=ctx.createRadialGradient(cx,cy,0,cx,cy,H*.7*f); g.addColorStop(0,rgba(pal.accent,.35)); g.addColorStop(1,rgba(pal.accent,0));
++  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
++  for(let i=0;i<7;i++){
++    const w=W*(.05+.04*rnd(i+1)), h=H*flameH*(.6+.5*rnd(i+3))*f*(1+.15*Math.sin(t*(4+3*rnd(i))+i)), dx=(rnd(i+5)-.5)*W*.12+8*Math.sin(t*3+i);
++    ctx.beginPath(); ctx.moveTo(cx+dx-w,cy); ctx.bezierCurveTo(cx+dx-w,cy-h*.5,cx+dx-w*.2,cy-h*.7,cx+dx,cy-h);
++    ctx.bezierCurveTo(cx+dx+w*.2,cy-h*.7,cx+dx+w,cy-h*.5,cx+dx+w,cy); ctx.closePath();
++    g=ctx.createLinearGradient(0,cy-h,0,cy); g.addColorStop(0,rgba(pal.text,.0)); g.addColorStop(.45,rgba(pal.accent,.55)); g.addColorStop(1,rgba(pal.text,.7));
++    ctx.fillStyle=g; ctx.fill();
++  }
++  ctx.globalCompositeOperation='source-over';
++  for(let i=0;i<nEmb;i++){
++    const life=(t*(30+60*rnd(i))+rnd(i+3)*H)%(H*.9), y=cy-life, x=cx+(rnd(i+5)-.5)*W*.4+windK*life/H+20*Math.sin(t+i);
++    ctx.globalAlpha=(1-life/(H*.9))*.8; ctx.fillStyle=(i%3)?pal.accent:pal.text; ctx.beginPath(); ctx.arc(x,y,1+2.5*rnd(i+7),0,TAU); ctx.fill();
++  }
++  if(smoke){
++    ctx.strokeStyle=pal.text; ctx.lineWidth=22; ctx.lineCap='round';
++    for(let k=0;k<3;k++){ctx.globalAlpha=.04; ctx.beginPath(); for(let j=0;j<=16;j++){const q=j/16; const x=cx+60*Math.sin(q*5+t*.6+k*2)+windK*q*3, y=cy-q*H*.85; if(j===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);} ctx.stroke();}
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 22px ${P.accent}, 0 3px 14px rgba(0,0,0,.6)`;};
++""",
++}
+diff --git a/presets/chaos.py b/presets/chaos.py
+deleted file mode 100644
+index b421499..0000000
+--- a/presets/chaos.py
++++ /dev/null
+@@ -1,16 +0,0 @@
+-from presets._shared import ARRIVALS
+-
+-PRESET = {
+-    "name": "chaos-collage",
+-    "code": "chaos",
+-    "order": 180,
+-    "palettes": [
+-    {"bg1": "#ff006e", "bg2": "#ffbe0b", "text": "#ffffff", "accent": "#3a86ff"},
+-    {"bg1": "#06d6a0", "bg2": "#ef476f", "text": "#111111", "accent": "#ffd166"},
+-    {"bg1": "#7b2cbf", "bg2": "#f72585", "text": "#ffffff", "accent": "#4cc9f0"},
+-],
+-    "arr": lambda r: r.sample(ARRIVALS, 5),
+-    "paths": ["zigzag", "lightning", "loop", "spiral"],
+-    "bgs": ["solid-gradient"],
+-    "size": 1.15,
+-}
+diff --git a/presets/cherry_blossom.py b/presets/cherry_blossom.py
+new file mode 100644
+index 0000000..f691ef8
+--- /dev/null
++++ b/presets/cherry_blossom.py
+@@ -0,0 +1,46 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    hues = r.choice([(.9, 1.0), (.93, 1.03), (.78, .9), (.0, .05)])
++    return make_palette(r, hues=hues, bg_s=(.3, .7), bg_l=(.06, .16), accent_s=(.55, .9), accent_l=(.72, .86),
++                        text_l=(.93, .98), accent_offsets=(0.0, .03, -.03, .08))
++
++
++PRESET = {
++    "name": "cherry-blossom", "code": "cherry-blossom", "category": "romantic", "order": 360,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "rise", "blurin", "slide", "wipe", "pop"], 3),
++    "paths": ["curve", "wave", "fly", "dotted", "loop"],
++    "bgs": ["solid-gradient", "radial-glow", "soft-particles"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Brush Script MT', 'Segoe Script', 'Lucida Handwriting', cursive", "Georgia, 'Times New Roman', serif",
++              "'Palatino Linotype', Palatino, serif", "'Trebuchet MS', sans-serif"],
++    "js": RJS + r"""
++const nPet=Math.floor(between(40,100,1)), wind=between(20,120,2), sizeP=between(.8,1.6,3), side=pick([-1,1],4), flut=between(1,3,5), branchOn=pick([0,1,1],6);
++const petal=(ctx,x,y,s,rot,flip)=>{ctx.save(); ctx.translate(x,y); ctx.rotate(rot); ctx.scale(1,flip); ctx.beginPath(); ctx.moveTo(0,-s);
++  ctx.bezierCurveTo(s*.9,-s*.7,s*.7,s*.5,0,s); ctx.bezierCurveTo(-s*.7,s*.5,-s*.9,-s*.7,0,-s); ctx.fill(); ctx.restore();};
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save();
++  if(branchOn){
++    const pts=[]; for(let j=0;j<=8;j++) pts.push([W*(side>0?1:0)-side*(j/8)*W*.55+4*Math.sin(t*.5+j), H*.06+(j/8)*H*.12+18*Math.sin(j*1.3+V(8)*6)+3*Math.sin(t*.6+j)]);
++    ctx.strokeStyle='rgba(0,0,0,.6)'; ctx.lineCap='round';
++    for(let j=0;j<8;j++){ctx.lineWidth=16-j*1.5; ctx.globalAlpha=1; ctx.beginPath(); ctx.moveTo(pts[j][0],pts[j][1]); ctx.lineTo(pts[j+1][0],pts[j+1][1]); ctx.stroke();}
++    ctx.fillStyle=pal.accent;
++    for(let j=1;j<=8;j++){
++      const ex=pts[j][0]-side*30*rnd(j+2), ey=pts[j][1]+60*rnd(j+4)+10;
++      ctx.strokeStyle='rgba(0,0,0,.55)'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(pts[j][0],pts[j][1]); ctx.lineTo(ex,ey); ctx.stroke();
++      for(const q of [pts[j],[ex,ey]]) for(let p=0;p<5;p++){const a=p/5*TAU+t*.1; ctx.globalAlpha=.8; ctx.beginPath(); ctx.arc(q[0]+Math.cos(a)*9,q[1]+Math.sin(a)*9,7,0,TAU); ctx.fill();}
++    }
++  }
++  for(let i=0;i<nPet;i++){
++    const sp=40+70*rnd(i+3), y=((t*sp+rnd(i+5)*H*1.2)%(H*1.2))-H*.1, x=wrap(rnd(i+1)*W+wind*t*(.3+rnd(i+4))+40*Math.sin(t*.7+i),W);
++    ctx.fillStyle=(i%3)?pal.accent:mixa(pal.accent,pal.text,.6,1); ctx.globalAlpha=.5+.4*rnd(i+8);
++    petal(ctx,x,y,(6+10*rnd(i+11))*sizeP,t*(.5+rnd(i+7))*flut+i,Math.cos(t*(1+rnd(i+9))*flut+i));
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 20px ${P.accent}, 0 3px 14px rgba(0,0,0,.55)`;};
++""",
++}
+diff --git a/presets/code_rain.py b/presets/code_rain.py
+new file mode 100644
+index 0000000..1a53f0d
+--- /dev/null
++++ b/presets/code_rain.py
+@@ -0,0 +1,39 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=r.choice([(.28, .42), (.45, .55), (0.0, 1.0)]), bg_s=(.3, .8), bg_l=(.01, .05),
++                        accent_s=(.85, 1.0), accent_l=(.5, .66), accent_offsets=(0.0, .05, -.05, .17, .5))
++
++
++PRESET = {
++    "name": "code-rain", "code": "code-rain", "category": "dark", "order": 470,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["glitch", "flicker", "letters", "wipe", "fade", "zoom", "drop"], 3),
++    "paths": ["circuit", "straight", "zigzag", "fly", "dotted"],
++    "bgs": ["solid-gradient", "subtle-grid", "radial-glow"],
++    "size": (1.0, 1.25),
++    "fonts": ["'Courier New', Courier, monospace", "Impact, 'Arial Narrow Bold', sans-serif", "Verdana, Geneva, sans-serif"],
++    "js": RJS + r"""
++const fs=Math.floor(between(18,30,1)), trail=Math.floor(between(8,18,2)), spdC=between(.8,2.4,3), setK=pick(['kana','binary','hex','lyrics','symbols'],4), alphaC=between(.3,.5,5);
++const SETS={kana:[...'\uff66\uff67\uff68\uff69\uff6a\uff6b\uff6c\uff6d\uff6e\uff6f\uff71\uff72\uff73\uff74\uff75\uff76\uff77\uff78\uff79\uff7a\uff7b\uff7c\uff7d\uff7e\uff7f\uff80\uff81\uff82\uff83\uff84\uff85\uff86\uff87\uff88\uff89'],
++  binary:['0','1'], hex:[...'0123456789ABCDEF'], symbols:[...'+-*/=<>#$%&@?!~^'], lyrics:[]};
++const lyr=[...new Set(T.map(k=>k.text).join('').replace(/\s/g,'').toUpperCase())]; SETS.lyrics=lyr.length?lyr:[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
++HOOKS.background=(ctx,t,pal)=>{
++  const set=SETS[setK], nC=Math.floor(W/fs), c0=curTok(t), hp=heldAt(t);
++  ctx.save(); ctx.font='bold '+fs+'px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
++  for(let c=0;c<nC;c++){
++    const sp=(160+240*rnd(c+3))*spdC*(1+hp), head=((t*sp+rnd(c+5)*H*1.5)%(H*1.5))-H*.2, x=c*fs+fs/2;
++    for(let r=0;r<trail;r++){
++      const y=head-r*fs*1.1; if(y<-fs||y>H+fs) continue;
++      const ch=set[Math.floor(rnd(c*31+r*7+Math.floor(t*(r===0?9:3)))*set.length)%set.length];
++      ctx.globalAlpha=alphaC*(1-r/trail)*(r===0?1.6:1); ctx.fillStyle=r===0?pal.text:pal.accent; ctx.fillText(ch,x,y);
++    }
++  }
++  if(c0){ctx.globalAlpha=.1; ctx.fillStyle=pal.accent; ctx.fillRect(0,c0.y-c0.size*.8,W,c0.size*1.6);}
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 18px ${P.accent}, 0 0 8px rgba(0,0,0,.9), 0 3px 14px rgba(0,0,0,.8)`;};
++""",
++}
+diff --git a/presets/cyber_rain.py b/presets/cyber_rain.py
+new file mode 100644
+index 0000000..456e9d3
+--- /dev/null
++++ b/presets/cyber_rain.py
+@@ -0,0 +1,53 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=(0, 1), bg_s=(.5, .9), bg_l=(.03, .09), accent_s=(.9, 1.0), accent_l=(.5, .64),
++                        accent_offsets=(0.0, .5, .33, -.33, .17, -.17))
++
++
++PRESET = {
++    "name": "cyber-rain", "code": "cyber-rain", "category": "energetic", "order": 380,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["glitch", "flicker", "zoom", "pop", "slam", "drop", "wipe"], 3),
++    "paths": ["circuit", "zigzag", "straight", "fly", "lightning"],
++    "bgs": ["solid-gradient", "radial-glow", "subtle-grid"],
++    "size": (1.0, 1.25),
++    "fonts": ["'Courier New', Courier, monospace", "Impact, 'Arial Narrow Bold', sans-serif",
++              "Verdana, Geneva, sans-serif", "'Arial Black', Arial, sans-serif"],
++    "js": RJS + r"""
++const nLay=Math.floor(between(2,4,1)), bW=between(60,140,2), maxH=between(.22,.42,3), winOn=between(.25,.6,4),
++  nSign=Math.floor(between(2,6,5)), nRain=Math.floor(between(80,200,6)), haze=between(.15,.35,7);
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save();
++  const g=ctx.createLinearGradient(0,H*.5,0,H); g.addColorStop(0,rgba(pal.accent,0)); g.addColorStop(1,rgba(pal.accent,haze));
++  ctx.fillStyle=g; ctx.fillRect(0,H*.5,W,H*.5);
++  for(let L=0;L<nLay;L++){
++    const depth=(L+1)/nLay, base=H*(1-.015*(nLay-L));
++    for(let n=0;n*bW*.9<W;n++){
++      const id=n+L*40, h=H*maxH*(.35+.65*rnd(id+3))*(.45+.55*depth), x=n*bW*.9, w=bW*(.7+.4*rnd(id+5));
++      ctx.globalAlpha=1; ctx.fillStyle=rgba(pal.bg1,.55+.4*depth); ctx.fillRect(x,base-h,w,h);
++      const cols=Math.max(2,Math.floor(w/22)), rows=Math.max(2,Math.floor(h/30));
++      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
++        const q=rnd(id*13+r*7+c*3); if(q>winOn) continue;
++        const lit=rnd(id*5+r+c+Math.floor(t*.25+q*9))>.25; if(!lit) continue;
++        ctx.globalAlpha=.35+.35*depth; ctx.fillStyle=((c+r)%3)?pal.text:pal.accent; ctx.fillRect(x+6+c*(w-12)/cols,base-h+8+r*(h-14)/rows,6,9);
++      }
++      if(L===nLay-1&&n%Math.max(2,Math.floor(12/nSign))===0){
++        const fl=(rnd(Math.floor(t*6)+n)>.12)?1:.25;
++        ctx.globalAlpha=.9*fl; ctx.strokeStyle=(n%2)?pal.accent:pal.text; ctx.shadowColor=ctx.strokeStyle; ctx.shadowBlur=16; ctx.lineWidth=3;
++        ctx.strokeRect(x+w*.15,base-h*.8,w*.7,h*.16); ctx.shadowBlur=0;
++      }
++    }
++  }
++  ctx.strokeStyle=pal.text; ctx.lineWidth=1.3;
++  for(let i=0;i<nRain;i++){
++    const sp=900*(.6+.8*rnd(i+3)), yy=((t*sp+rnd(i+7)*H*1.4)%(H*1.4))-H*.2, xx=rnd(i+9)*W, len=26+40*rnd(i+5);
++    ctx.globalAlpha=.1+.2*rnd(i+11); ctx.beginPath(); ctx.moveTo(xx,yy); ctx.lineTo(xx-len*.12,yy+len); ctx.stroke();
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 20px ${P.accent}, 0 3px 14px rgba(0,0,0,.7)`;};
++""",
++}
+diff --git a/presets/deep_sea.py b/presets/deep_sea.py
+new file mode 100644
+index 0000000..5fe5a0d
+--- /dev/null
++++ b/presets/deep_sea.py
+@@ -0,0 +1,50 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    hues = r.choice([(.5, .62), (.5, .62), (.42, .75), (0.0, 1.0)])
++    return make_palette(r, hues=hues, bg_s=(.5, .9), bg_l=(.04, .12), accent_s=(.6, 1.0), accent_l=(.55, .7))
++
++
++PRESET = {
++    "name": "deep-sea", "code": "deep-sea", "category": "chill", "order": 340,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "blurin", "rise", "drop", "slide", "pop"], 3),
++    "paths": ["curve", "wave", "fly", "loop", "dotted"],
++    "bgs": ["solid-gradient", "radial-glow", "aurora"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Trebuchet MS', sans-serif", "Verdana, Geneva, sans-serif", "Georgia, 'Times New Roman', serif"],
++    "js": RJS + r"""
++const nRay=Math.floor(between(3,7,1)), rayW=between(.08,.2,2), nBub=Math.floor(between(25,60,3)), nPlank=Math.floor(between(30,80,4)),
++  rayAng=between(-.35,.35,5), jelly=pick([0,1],6);
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save(); ctx.globalCompositeOperation='screen';
++  for(let i=0;i<nRay;i++){
++    const x0=W*(.15+.7*rnd(i+1))+60*Math.sin(t*.15+i), len=H*(.6+.3*rnd(i+4)), w=W*rayW*(.6+.8*rnd(i+7)), dx=Math.tan(rayAng)*len;
++    const g=ctx.createLinearGradient(x0,0,x0+dx,len); g.addColorStop(0,rgba(pal.text,.16*(.6+.4*Math.sin(t*.4+i)))); g.addColorStop(1,rgba(pal.text,0));
++    ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(x0-w*.2,0); ctx.lineTo(x0+w*.2,0); ctx.lineTo(x0+dx+w,len); ctx.lineTo(x0+dx-w,len); ctx.closePath(); ctx.fill();
++  }
++  ctx.globalCompositeOperation='source-over'; ctx.fillStyle=pal.text;
++  for(let i=0;i<nPlank;i++){
++    const x=wrap(rnd(i)*W+30*Math.sin(t*.4+i)+t*8*(rnd(i+3)-.5),W), y=wrap(rnd(i+5)*H-t*(6+10*rnd(i+7)),H);
++    ctx.globalAlpha=.1+.3*rnd(i+9); ctx.beginPath(); ctx.arc(x,y,1+1.5*rnd(i+11),0,TAU); ctx.fill();
++  }
++  ctx.strokeStyle=pal.text; ctx.lineWidth=2;
++  for(let i=0;i<nBub;i++){
++    const r=3+14*rnd(i+11)*rnd(i+13)+3, sp=30+80*rnd(i+17)*(r/12);
++    const y=H+30-((t*sp+rnd(i+19)*(H+60))%(H+60)), x=rnd(i+23)*W+r*1.5*Math.sin(t*1.2+i);
++    ctx.globalAlpha=.22; ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.stroke();
++    ctx.globalAlpha=.3; ctx.beginPath(); ctx.arc(x-r*.3,y-r*.3,r*.25,0,TAU); ctx.stroke();
++  }
++  if(jelly) for(let j=0;j<2;j++){
++    const x=W*(.25+.5*rnd(j+31))+40*Math.sin(t*.3+j*3), y=H*(.3+.4*rnd(j+33))+60*Math.sin(t*.25+j), r=W*(.06+.03*rnd(j+35));
++    ctx.fillStyle=rgba(pal.accent,.18); ctx.globalAlpha=1; ctx.beginPath(); ctx.arc(x,y,r,Math.PI,0); ctx.quadraticCurveTo(x,y+r*.35,x-r,y); ctx.fill();
++    ctx.strokeStyle=rgba(pal.accent,.3); ctx.lineWidth=2;
++    for(let k=-3;k<=3;k++){ctx.beginPath(); ctx.moveTo(x+k*r*.28,y+4); for(let s=1;s<=8;s++) ctx.lineTo(x+k*r*.28+8*Math.sin(t*2+s+k),y+4+s*r*.22); ctx.stroke();}
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 18px ${P.accent}, 0 3px 14px rgba(0,0,0,.6)`;};
++""",
++}
+diff --git a/presets/disco_ball.py b/presets/disco_ball.py
+new file mode 100644
+index 0000000..ba0d12f
+--- /dev/null
++++ b/presets/disco_ball.py
+@@ -0,0 +1,48 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=(0, 1), bg_s=(.5, .9), bg_l=(.03, .09), accent_s=(.85, 1.0), accent_l=(.55, .68),
++                        accent_offsets=(0.0, .17, -.17, .33, -.33, .5))
++
++
++PRESET = {
++    "name": "disco-ball", "code": "disco-ball", "category": "energetic", "order": 460,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["pop", "slam", "zoom", "drop", "spin", "slide", "flicker"], 3),
++    "paths": ["fly", "straight", "curve", "zigzag", "loop"],
++    "bgs": ["solid-gradient", "radial-glow"],
++    "size": (1.0, 1.25),
++    "fonts": ["'Arial Black', Arial, sans-serif", "Impact, 'Arial Narrow Bold', sans-serif", "'Trebuchet MS', sans-serif",
++              "Verdana, Geneva, sans-serif"],
++    "js": RJS + r"""
++const nBeam=Math.floor(between(4,9,1)), ballX=between(.3,.7,2), ballR=between(.07,.12,3), sweep=between(.15,.5,4), nSpark=Math.floor(between(30,80,5)), beamW=between(.05,.12,6);
++HOOKS.background=(ctx,t,pal)=>{
++  const cx=W*ballX, cy=H*.1, R=W*ballR, act=activity(t), hp=heldAt(t);
++  ctx.save(); ctx.globalCompositeOperation='screen';
++  for(let b=0;b<nBeam;b++){
++    const ang=Math.PI/2+Math.sin(t*sweep+b*1.3)*1.1+(b-nBeam/2)*.18, len=H*1.3, w=beamW*(1+.5*hp);
++    const c=(b%3===0)?pal.accent:(b%3===1?pal.text:mixa(pal.accent,pal.text,.5,1)), g=ctx.createLinearGradient(cx,cy,cx+Math.cos(ang)*len,cy+Math.sin(ang)*len);
++    g.addColorStop(0,rgba(c,.26*(.6+.4*act))); g.addColorStop(1,rgba(c,0)); ctx.fillStyle=g;
++    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(cx+Math.cos(ang-w)*len,cy+Math.sin(ang-w)*len); ctx.lineTo(cx+Math.cos(ang+w)*len,cy+Math.sin(ang+w)*len); ctx.closePath(); ctx.fill();
++  }
++  ctx.globalCompositeOperation='source-over';
++  for(let i=0;i<nSpark;i++){
++    const f=.5+.5*Math.sin(t*(2+3*rnd(i+1))+i*2); ctx.globalAlpha=.1+.6*f*(.5+.5*act); ctx.fillStyle=(i%2)?pal.text:pal.accent;
++    star(ctx,rnd(i+3+D.seed%83)*W,H*(.25+.75*rnd(i+5)),3+6*rnd(i+7)*f); ctx.fill();
++  }
++  ctx.globalAlpha=.6; ctx.strokeStyle=pal.text; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,cy-R); ctx.stroke();
++  const g2=ctx.createRadialGradient(cx-R*.3,cy-R*.3,R*.1,cx,cy,R); g2.addColorStop(0,mixa(pal.text,pal.bg1,.15,1)); g2.addColorStop(1,mixa(pal.text,pal.bg1,.75,1));
++  ctx.globalAlpha=1; ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(cx,cy,R,0,TAU); ctx.fill();
++  ctx.strokeStyle=rgba('#000000',.35); ctx.lineWidth=1.5;
++  for(let k=1;k<6;k++){ctx.beginPath(); ctx.ellipse(cx,cy,R,R*Math.abs(Math.cos(k/6*Math.PI/2)),0,0,TAU); ctx.stroke();}
++  for(let k=0;k<8;k++){const lon=(k/8)*TAU+t*.7; ctx.beginPath(); ctx.ellipse(cx,cy,R*Math.abs(Math.sin(lon)),R,0,0,TAU); ctx.stroke();}
++  ctx.fillStyle='#ffffff';
++  for(let j=0;j<40;j++){const lon=(j*2.4+t*.7)%TAU, lat=(rnd(j+3)-.5)*2.6; if(Math.cos(lon)<=0) continue;
++    ctx.globalAlpha=.3+.7*(rnd(Math.floor(t*6)+j)>.6?1:.2); ctx.fillRect(cx+R*Math.sin(lon)*Math.cos(lat)-3,cy+R*Math.sin(lat)-3,6,6);}
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 22px ${P.accent}, 0 3px 14px rgba(0,0,0,.7)`;};
++""",
++}
+diff --git a/presets/doodle_pad.py b/presets/doodle_pad.py
+new file mode 100644
+index 0000000..da07e0b
+--- /dev/null
++++ b/presets/doodle_pad.py
+@@ -0,0 +1,55 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=(0, 1), bg_s=(.1, .4), bg_l=(.88, .95), accent_s=(.6, .95), accent_l=(.4, .55),
++                        text_l=(.08, .2), text_s=(0, .3), light=True)
++
++
++PRESET = {
++    "name": "doodle-pad", "code": "doodle-pad", "category": "artistic", "order": 440,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["wipe", "fade", "pop", "drop", "slide", "rise", "letters"], 3),
++    "paths": ["curve", "loop", "wave", "zigzag", "spiral"],
++    "bgs": ["solid-gradient", "subtle-grid"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Comic Sans MS', 'Marker Felt', 'Segoe Print', cursive", "'Courier New', Courier, monospace",
++              "'Trebuchet MS', sans-serif", "Georgia, 'Times New Roman', serif"],
++    "js": RJS + r"""
++const nDoodle=Math.floor(between(6,12,1)), gapT=between(2.2,4,2), lineK=between(.7,1.4,3), ruled=pick([0,1,1],4), margin=pick([0,1],5);
++const KINDS=['star','heart','spiral','squiggle','flower','arrow','loop','zig'];
++const doodlePts=(kind,cx,cy,s,seed)=>{
++  const P=[],n=70;
++  for(let i=0;i<=n;i++){const q=i/n; let x,y;
++    if(kind==='star'){const k=Math.floor(q*5),f=q*5-k,a1=(k*2%5)*TAU/5-Math.PI/2,a2=(((k+1)*2)%5)*TAU/5-Math.PI/2; x=cx+s*(Math.cos(a1)*(1-f)+Math.cos(a2)*f); y=cy+s*(Math.sin(a1)*(1-f)+Math.sin(a2)*f);}
++    else if(kind==='heart'){const a=q*TAU; x=cx+s*.06*16*Math.pow(Math.sin(a),3); y=cy-s*.06*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a));}
++    else if(kind==='spiral'){const a=q*TAU*3; x=cx+Math.cos(a)*s*q; y=cy+Math.sin(a)*s*q;}
++    else if(kind==='squiggle'){x=cx-s+q*2*s; y=cy+Math.sin(q*TAU*3)*s*.3;}
++    else if(kind==='flower'){const a=q*TAU, r=s*Math.abs(Math.cos(2.5*a))+s*.1; x=cx+Math.cos(a)*r; y=cy+Math.sin(a)*r;}
++    else if(kind==='arrow'){ if(q<.75){const u=q/.75; x=cx-s+u*2*s; y=cy+Math.sin(u*Math.PI)*s*.5;} else {const tx=cx+s,ty=cy,b1=[tx-.35*s,ty-.3*s],b2=[tx-.35*s,ty+.3*s],u=(q-.75)/.25,seg=Math.min(2,Math.floor(u*3)),f=u*3-seg,A=[[tx,ty],b1,[tx,ty]][seg],B=[b1,[tx,ty],b2][seg]; x=A[0]+(B[0]-A[0])*f; y=A[1]+(B[1]-A[1])*f;} }
++    else if(kind==='loop'){const a=q*TAU*2; x=cx-s+q*2*s+Math.cos(a)*s*.35; y=cy+Math.sin(a)*s*.35;}
++    else{x=cx-s+q*2*s; y=cy+((Math.floor(q*8)%2)?1:-1)*s*.3;}
++    P.push([x+(rnd(i*3+seed)-.5)*3,y+(rnd(i*5+seed)-.5)*3]);
++  }
++  return P;
++};
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save(); ctx.strokeStyle=rgba(pal.accent,.18); ctx.lineWidth=2;
++  if(ruled) for(let y=140;y<H;y+=64){ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();}
++  if(margin){ctx.strokeStyle=rgba('#d62828',.35); ctx.beginPath(); ctx.moveTo(110,0); ctx.lineTo(110,H); ctx.stroke();}
++  const period=nDoodle*gapT; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.lineWidth=4*lineK;
++  for(let i=0;i<nDoodle;i++){
++    const local=((t-i*gapT)%period+period)%period, cyc=Math.floor((t-i*gapT)/period); if(local>11) continue;
++    const seed=i*7+cyc*31+D.seed%97, kind=KINDS[Math.floor(rnd(seed+1)*KINDS.length)];
++    const cx=W*(.12+.76*rnd(seed+3)), cy=H*(.1+.8*rnd(seed+5)), s=W*(.06+.07*rnd(seed+7));
++    const pts=doodlePts(kind,cx,cy,s,seed), prog=clamp(local/1.6), n=Math.floor(pts.length*prog), fade=local>10?1-(local-10):1;
++    ctx.strokeStyle=(i%2)?pal.accent:pal.text; ctx.globalAlpha=.5*fade; ctx.beginPath();
++    for(let j=0;j<=n&&j<pts.length;j++){ if(j===0) ctx.moveTo(pts[j][0],pts[j][1]); else ctx.lineTo(pts[j][0],pts[j][1]); }
++    ctx.stroke();
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow='none';};
++""",
++}
+diff --git a/presets/heart_balloons.py b/presets/heart_balloons.py
+new file mode 100644
+index 0000000..53a1ed6
+--- /dev/null
++++ b/presets/heart_balloons.py
+@@ -0,0 +1,37 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    hues = r.choice([(.9, 1.02), (.8, .95), (0.0, 1.0)])
++    return make_palette(r, hues=hues, bg_s=(.3, .75), bg_l=(.06, .15), accent_s=(.65, .95), accent_l=(.6, .74),
++                        accent_offsets=(0.0, .08, -.08, .17, -.17, .5))
++
++
++PRESET = {
++    "name": "heart-balloons", "code": "heart-balloons", "category": "romantic", "order": 450,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["pop", "rise", "fade", "slide", "drop", "blurin", "wipe"], 3),
++    "paths": ["curve", "wave", "fly", "dotted", "loop"],
++    "bgs": ["solid-gradient", "radial-glow", "soft-particles"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Brush Script MT', 'Segoe Script', 'Lucida Handwriting', cursive", "'Trebuchet MS', sans-serif",
++              "Georgia, 'Times New Roman', serif", "'Comic Sans MS', 'Chalkboard SE', cursive"],
++    "js": RJS + r"""
++const nB=Math.floor(between(8,18,1)), spdB=between(25,70,2), sizeB=between(.7,1.3,3), heartFrac=between(.2,.7,4), strings=pick([0,1,1],5);
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save();
++  for(let i=0;i<nB;i++){
++    const r=(34+30*rnd(i+3))*sizeB, cyc=H+r*6, y=H+r*3-((t*spdB*(.6+.8*rnd(i+5))+rnd(i+7)*cyc)%cyc), x=rnd(i+9)*W+30*Math.sin(t*.6+i*2.1);
++    const col=[pal.accent,pal.text,mixa(pal.accent,pal.text,.5,1)][i%3];
++    if(strings){ctx.strokeStyle=rgba(pal.text,.35); ctx.lineWidth=2; ctx.globalAlpha=1; ctx.beginPath(); ctx.moveTo(x,y+r*1.1); ctx.quadraticCurveTo(x+14*Math.sin(t*1.5+i),y+r*2.6,x+8*Math.sin(t+i),y+r*4); ctx.stroke();}
++    const g=ctx.createRadialGradient(x-r*.3,y-r*.3,r*.1,x,y,r*1.2); g.addColorStop(0,rgba('#ffffff',.5)); g.addColorStop(.4,rgba(col,.6)); g.addColorStop(1,rgba(col,.35));
++    ctx.fillStyle=g; ctx.globalAlpha=.7;
++    if(rnd(i+11)<heartFrac){heart(ctx,x,y,r*.9); ctx.fill();}
++    else{ctx.beginPath(); ctx.ellipse(x,y,r*.85,r,0,0,TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(x,y+r); ctx.lineTo(x-6,y+r+9); ctx.lineTo(x+6,y+r+9); ctx.closePath(); ctx.fill();}
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 20px ${P.accent}, 0 3px 14px rgba(0,0,0,.6)`;};
++""",
++}
+diff --git a/presets/kaleidoscope.py b/presets/kaleidoscope.py
+new file mode 100644
+index 0000000..619e3a4
+--- /dev/null
++++ b/presets/kaleidoscope.py
+@@ -0,0 +1,40 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=(0, 1), bg_s=(.5, .9), bg_l=(.03, .09), accent_s=(.8, 1.0), accent_l=(.5, .66),
++                        accent_offsets=(0.0, .17, -.17, .33, -.33, .5))
++
++
++PRESET = {
++    "name": "kaleidoscope", "code": "kaleidoscope", "category": "artistic", "order": 420,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "blurin", "pop", "zoom", "spin", "rise", "wipe"], 3),
++    "paths": ["curve", "wave", "fly", "loop", "spiral"],
++    "bgs": ["solid-gradient", "radial-glow"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Trebuchet MS', sans-serif", "'Arial Black', Arial, sans-serif", "Verdana, Geneva, sans-serif",
++              "Georgia, 'Times New Roman', serif"],
++    "js": RJS + r"""
++const seg=pick([6,8,10,12],1), rotS=between(.04,.16,2)*pick([1,-1],3), nShp=Math.floor(between(5,9,4)), kind=pick(['mix','circles','tri','lines'],5), radK=between(.55,.85,6);
++HOOKS.background=(ctx,t,pal)=>{
++  const R=Math.hypot(W,H)*.5*radK; ctx.save(); ctx.translate(W/2,H*(.35+.3*V(7))); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=.3;
++  for(let k=0;k<seg;k++){
++    ctx.save(); ctx.rotate(k*TAU/seg+t*rotS); if(k%2) ctx.scale(1,-1);
++    ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0,R,0,TAU/seg); ctx.closePath(); ctx.clip();
++    for(let s=0;s<nShp;s++){
++      const a=(rnd(s+1)*.9+.05)*TAU/seg+.1*Math.sin(t*.6+s), d=R*(.15+.7*rnd(s+3))*(.9+.1*Math.sin(t*.4+s)), x=Math.cos(a)*d, y=Math.sin(a)*d, r=R*(.04+.1*rnd(s+5));
++      ctx.fillStyle=(s%3===0)?pal.accent:(s%3===1?pal.text:mixa(pal.accent,pal.text,.5,1)); ctx.strokeStyle=ctx.fillStyle; ctx.lineWidth=4;
++      const kk=kind==='mix'?['circles','tri','lines'][s%3]:kind;
++      if(kk==='circles'){ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill();}
++      else if(kk==='tri'){ctx.beginPath(); ctx.moveTo(x,y-r); ctx.lineTo(x+r,y+r*.8); ctx.lineTo(x-r,y+r*.8); ctx.closePath(); ctx.fill();}
++      else{ctx.beginPath(); ctx.moveTo(x-r,y); ctx.lineTo(x+r,y+r*.6); ctx.stroke();}
++    }
++    ctx.restore();
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col='#ffffff'; st.shadow=`0 0 22px ${P.bg1}, 0 3px 18px rgba(0,0,0,.8)`;};
++""",
++}
+diff --git a/presets/lava_lamp.py b/presets/lava_lamp.py
+index 863751b..c9d0654 100644
+--- a/presets/lava_lamp.py
++++ b/presets/lava_lamp.py
+@@ -17,7 +17,6 @@ PRESET = {
+               "Georgia, 'Times New Roman', serif"],
+     "js": RJS + r"""
+ const nB=Math.floor(between(5,10,1)), sizeB=between(.2,.36,2), speed=between(.04,.14,3), alphaB=between(.28,.5,4), mixB=between(0,.6,5);
+-const mixa=(a,b,f,al)=>{const A=hx(a),B=hx(b);return `rgba(${Math.round(A[0]+(B[0]-A[0])*f)},${Math.round(A[1]+(B[1]-A[1])*f)},${Math.round(A[2]+(B[2]-A[2])*f)},${al})`;};
+ HOOKS.background=(ctx,t,pal)=>{
+   ctx.save(); ctx.globalCompositeOperation='screen';
+   for(let i=0;i<nB;i++){
+diff --git a/presets/liquid.py b/presets/liquid.py
+deleted file mode 100644
+index ac0509f..0000000
+--- a/presets/liquid.py
++++ /dev/null
+@@ -1,14 +0,0 @@
+-PRESET = {
+-    "name": "liquid-morph",
+-    "code": "liquid",
+-    "order": 170,
+-    "palettes": [
+-    {"bg1": "#12002b", "bg2": "#4b1d8f", "text": "#ffffff", "accent": "#ff7ae6"},
+-    {"bg1": "#001d3d", "bg2": "#006d77", "text": "#e0fbfc", "accent": "#83f5d9"},
+-    {"bg1": "#2d0b00", "bg2": "#a63d00", "text": "#fff1d6", "accent": "#ffd166"},
+-],
+-    "arr": lambda r: r.sample(["blurin", "zoom", "pop", "fade"], 3),
+-    "paths": ["fly"],
+-    "bgs": ["floating-orbs", "aurora", "radial-glow"],
+-    "size": 1.15,
+-}
+diff --git a/presets/nebula_drift.py b/presets/nebula_drift.py
+new file mode 100644
+index 0000000..6508bac
+--- /dev/null
++++ b/presets/nebula_drift.py
+@@ -0,0 +1,44 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=(0, 1), bg_s=(.5, .9), bg_l=(.02, .07), accent_s=(.7, 1.0), accent_l=(.5, .68),
++                        accent_offsets=(0.0, .12, -.12, .25, -.25, .5))
++
++
++PRESET = {
++    "name": "nebula-drift", "code": "nebula-drift", "category": "artistic", "order": 370,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "blurin", "rise", "zoom", "pop", "wipe", "slide"], 3),
++    "paths": ["curve", "wave", "fly", "loop", "spiral", "dotted"],
++    "bgs": ["solid-gradient", "radial-glow"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Trebuchet MS', sans-serif", "Verdana, Geneva, sans-serif", "Georgia, 'Times New Roman', serif",
++              "'Palatino Linotype', Palatino, serif"],
++    "js": RJS + r"""
++const nCloud=Math.floor(between(6,11,1)), cloudR=between(.25,.5,2), rotS=between(.01,.04,3)*pick([1,-1],4), planetOn=pick([0,1],5),
++  px=between(.15,.85,6), py=between(.12,.4,7), pr=between(.06,.13,8), ringOn=pick([0,1],9), shootEvery=between(5,12,10);
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save(); ctx.globalCompositeOperation='screen';
++  for(let i=0;i<nCloud;i++){
++    const a=rnd(i+1)*TAU+t*rotS, d=W*(.15+.45*rnd(i+3)), x=W/2+Math.cos(a)*d, y=H/2+Math.sin(a)*d*1.3, r=W*cloudR*(.6+.8*rnd(i+5));
++    const g=ctx.createRadialGradient(x,y,0,x,y,r), f=(i%3===0)?.6:(i%3===1?0:.3);
++    g.addColorStop(0,mixa(pal.accent,pal.text,f,.3)); g.addColorStop(1,mixa(pal.accent,pal.text,f,0)); ctx.fillStyle=g; ctx.fillRect(x-r,y-r,2*r,2*r);
++  }
++  ctx.globalCompositeOperation='source-over'; ctx.fillStyle=pal.text;
++  for(let i=0;i<90;i++){ctx.globalAlpha=.2+.7*rnd(i)*(.5+.5*Math.sin(t*(1+rnd(i+3))+i)); ctx.fillRect(rnd(i+1+D.seed%79)*W,rnd(i+7)*H,1.6,1.6);}
++  if(planetOn){
++    const x=W*px, y=H*py, r=W*pr, g=ctx.createRadialGradient(x-r*.4,y-r*.4,r*.1,x,y,r);
++    g.addColorStop(0,mixa(pal.accent,pal.text,.5,1)); g.addColorStop(1,rgba(pal.bg1,1));
++    ctx.globalAlpha=.9; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill();
++    if(ringOn){ctx.strokeStyle=pal.text; ctx.globalAlpha=.4; ctx.lineWidth=5; ctx.beginPath(); ctx.ellipse(x,y,r*1.7,r*.45,-.4,0,TAU); ctx.stroke();}
++  }
++  const p=(t%shootEvery)/shootEvery;
++  if(p<.05){const q=p/.05, sx=W*(.2+.6*rnd(Math.floor(t/shootEvery)+3)), sy=H*.1;
++    ctx.strokeStyle='#fff'; ctx.lineWidth=3; ctx.globalAlpha=1-q; ctx.beginPath(); ctx.moveTo(sx-400*Math.max(0,q-.25),sy+240*Math.max(0,q-.25)); ctx.lineTo(sx-400*q,sy+240*q); ctx.stroke();}
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 20px ${P.accent}, 0 3px 14px rgba(0,0,0,.6)`;};
++""",
++}
+diff --git a/presets/night_drive.py b/presets/night_drive.py
+new file mode 100644
+index 0000000..d9dabd6
+--- /dev/null
++++ b/presets/night_drive.py
+@@ -0,0 +1,38 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=r.choice([(.55, .8), (.7, .95), (0.0, 1.0)]), bg_s=(.4, .8), bg_l=(.03, .09),
++                        accent_s=(.8, 1.0), accent_l=(.55, .68))
++
++
++PRESET = {
++    "name": "night-drive", "code": "night-drive", "category": "chill", "order": 430,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "rise", "blurin", "slide", "pop", "wipe"], 3),
++    "paths": ["curve", "wave", "fly", "straight", "dotted"],
++    "bgs": ["solid-gradient", "radial-glow", "floating-orbs"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Trebuchet MS', sans-serif", "Verdana, Geneva, sans-serif", "Georgia, 'Times New Roman', serif",
++              "'Arial Black', Arial, sans-serif"],
++    "js": RJS + r"""
++const nB=Math.floor(between(18,40,1)), spdB=between(15,60,2), blurK=between(.6,1.4,3), hz=between(.45,.6,4), nStreak=Math.floor(between(0,5,5)), dirK=pick([-1,1],6), twoWay=pick([0,1],7);
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save(); ctx.globalCompositeOperation='screen';
++  for(let i=0;i<nB;i++){
++    const lane=i%2, d=(twoWay&&lane)?-dirK:dirK, x=wrap(rnd(i)*W+d*t*spdB*(.4+rnd(i+2)),W), y=H*(hz+.28*rnd(i+4)*rnd(i+5)), r=(14+60*rnd(i+6))*blurK;
++    const c=lane?(rnd(i+8)>.5?'#ff4d4d':pal.accent):(rnd(i+8)>.5?'#ffd27a':pal.text);
++    const g=ctx.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,rgba(c,.38)); g.addColorStop(.75,rgba(c,.2)); g.addColorStop(1,rgba(c,0));
++    ctx.fillStyle=g; ctx.fillRect(x-r,y-r,2*r,2*r);
++    ctx.strokeStyle=rgba(c,.28); ctx.lineWidth=2; ctx.beginPath(); ctx.arc(x,y,r*.72,0,TAU); ctx.stroke();
++  }
++  for(let s=0;s<nStreak;s++){
++    const y=H*(hz+.1+.25*rnd(s+41)), x=wrap(rnd(s+43)*W+dirK*t*400*(.5+rnd(s+45)),W*1.4)-W*.2, g=ctx.createLinearGradient(x-220,0,x,0);
++    g.addColorStop(0,rgba(pal.text,0)); g.addColorStop(1,rgba(pal.text,.4)); ctx.fillStyle=g; ctx.fillRect(x-220,y,220,3);
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 18px ${P.accent}, 0 3px 14px rgba(0,0,0,.7)`;};
++""",
++}
+diff --git a/presets/stained_glass.py b/presets/stained_glass.py
+new file mode 100644
+index 0000000..3fa3832
+--- /dev/null
++++ b/presets/stained_glass.py
+@@ -0,0 +1,38 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    return make_palette(r, hues=(0, 1), bg_s=(.5, .9), bg_l=(.06, .14), accent_s=(.7, 1.0), accent_l=(.45, .6),
++                        accent_offsets=(0.0, .17, -.17, .33, -.33, .5))
++
++
++PRESET = {
++    "name": "stained-glass", "code": "stained-glass", "category": "artistic", "order": 400,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "blurin", "rise", "zoom", "pop", "wipe", "letters"], 3),
++    "paths": ["curve", "wave", "fly", "straight", "dotted"],
++    "bgs": ["solid-gradient", "radial-glow"],
++    "size": (1.0, 1.2),
++    "fonts": ["Georgia, 'Times New Roman', serif", "'Palatino Linotype', Palatino, serif", "'Trebuchet MS', sans-serif",
++              "Impact, 'Arial Narrow Bold', sans-serif"],
++    "js": RJS + r"""
++const cols=Math.floor(between(5,9,1)), jit=between(.25,.5,2), leadW=between(3,7,3), pulse=between(.15,.4,4), baseA=between(.35,.55,5);
++HOOKS.background=(ctx,t,pal)=>{
++  const s=W/cols, rows=Math.ceil(H/s)+1;
++  const P=(i,j)=>[(i+(rnd(i*7+j*13+D.seed%61)-.5)*jit)*s,(j+(rnd(i*11+j*5+D.seed%67)-.5)*jit)*s];
++  const tri=(a,b,c,id)=>{
++    const h=rnd(id*3+D.seed%43), al=Math.max(.12,baseA+pulse*Math.sin(t*(.3+rnd(id))+id));
++    ctx.fillStyle=h<.33?mixa(pal.accent,pal.text,.3,al):(h<.66?mixa(pal.accent,pal.bg2,.5,al):mixa(pal.bg2,pal.text,.25,al));
++    ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.lineTo(c[0],c[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
++  };
++  ctx.save(); ctx.strokeStyle='rgba(0,0,0,.8)'; ctx.lineWidth=leadW; ctx.lineJoin='round';
++  for(let j=0;j<rows;j++)for(let i=0;i<=cols;i++){
++    const a=P(i,j),b=P(i+1,j),c=P(i,j+1),d=P(i+1,j+1), id=i*31+j*17;
++    tri(a,b,c,id); tri(b,d,c,id+7);
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{st.col='#ffffff'; st.shadow='0 0 6px rgba(0,0,0,.9), 0 3px 18px rgba(0,0,0,.8)';};
++""",
++}
+diff --git a/presets/thunderstorm.py b/presets/thunderstorm.py
+new file mode 100644
+index 0000000..4a47d6b
+--- /dev/null
++++ b/presets/thunderstorm.py
+@@ -0,0 +1,50 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    hues = r.choice([(.55, .72), (.6, .8), (0.0, 1.0)])
++    return make_palette(r, hues=hues, bg_s=(.15, .5), bg_l=(.02, .07), accent_s=(.2, .7), accent_l=(.65, .85),
++                        text_s=(0, .2))
++
++
++PRESET = {
++    "name": "thunderstorm", "code": "thunderstorm", "category": "dark", "order": 350,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["flicker", "fade", "slam", "zoom", "drop", "wipe", "letters"], 3),
++    "paths": ["lightning", "fly", "zigzag", "curve", "dotted"],
++    "bgs": ["solid-gradient", "radial-glow", "aurora"],
++    "size": (1.0, 1.25),
++    "fonts": ["Impact, 'Arial Narrow Bold', sans-serif", "Georgia, 'Times New Roman', serif",
++              "'Arial Black', Arial, sans-serif", "'Trebuchet MS', sans-serif"],
++    "js": RJS + r"""
++const nRain=Math.floor(between(120,300,1)), ang=between(.08,.35,2)*pick([-1,1],3), rainSp=between(900,1600,4),
++  boltRate=between(3.5,9,5), flashAmt=between(.35,.7,6), cloudOn=pick([0,1],7);
++const boltAt=t=>{const n=Math.floor(t/boltRate); for(let j=n;j>=Math.max(0,n-1);j--){const bt=j*boltRate+boltRate*(.2+.6*rnd(j*7+D.seed%53)); if(t>=bt&&t-bt<.7) return {age:t-bt,id:j};} return null;};
++HOOKS.background=(ctx,t,pal)=>{
++  ctx.save();
++  if(cloudOn) for(let i=0;i<6;i++){
++    const x=W*(.1+.8*rnd(i))+30*Math.sin(t*.1+i), r=W*.38, g=ctx.createRadialGradient(x,H*.05,0,x,H*.05,r);
++    g.addColorStop(0,'rgba(0,0,0,.55)'); g.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=g; ctx.fillRect(x-r,0,2*r,r*1.2);
++  }
++  ctx.strokeStyle=pal.text; ctx.lineWidth=1.4;
++  for(let i=0;i<nRain;i++){
++    const sp=rainSp*(.6+.8*rnd(i+3)), len=30+50*rnd(i+5), yy=((t*sp+rnd(i+7)*H*1.4)%(H*1.4))-H*.2, xx=wrap(rnd(i+9)*W+Math.tan(ang)*yy,W);
++    ctx.globalAlpha=.1+.22*rnd(i+11); ctx.beginPath(); ctx.moveTo(xx,yy); ctx.lineTo(xx+Math.sin(ang)*len,yy+Math.cos(ang)*len); ctx.stroke();
++  }
++  const b=boltAt(t);
++  if(b&&b.age<.4){
++    const fl=Math.max(0,1-b.age*5)*(b.age>.18?.6:1);
++    ctx.globalAlpha=flashAmt*fl; ctx.fillStyle=pal.text; ctx.fillRect(0,0,W,H);
++    ctx.strokeStyle='#fff'; ctx.shadowColor=pal.accent; ctx.shadowBlur=26; ctx.lineWidth=4; ctx.globalAlpha=Math.max(0,1-b.age*2.5);
++    let x=W*(.2+.6*rnd(b.id+3)), y=0; const endY=H*(.5+.25*rnd(b.id+5)); ctx.beginPath(); ctx.moveTo(x,y);
++    const pts=[]; let j=0;
++    while(y<endY){x+=(rnd(b.id*13+j)-.5)*90; y+=H*.03+H*.05*rnd(b.id*17+j); ctx.lineTo(x,y); pts.push([x,y]); j++;}
++    ctx.stroke(); ctx.lineWidth=2;
++    pts.forEach((p,n)=>{ if(n%4===1&&rnd(b.id*19+n)>.4){ctx.beginPath(); ctx.moveTo(p[0],p[1]); let bx=p[0],by=p[1]; for(let s=0;s<4;s++){bx+=(rnd(b.id*23+n*5+s)-.3)*70; by+=H*.03; ctx.lineTo(bx,by);} ctx.stroke();}});
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal, b=boltAt(t); st.col=P.text; st.shadow=`0 0 18px ${P.accent}, 0 3px 14px rgba(0,0,0,.8)`; if(b&&b.age<.2) st.sc*=1.03;};
++""",
++}
+diff --git a/presets/tunnel.py b/presets/tunnel.py
+deleted file mode 100644
+index 6b39eed..0000000
+--- a/presets/tunnel.py
++++ /dev/null
+@@ -1,9 +0,0 @@
+-PRESET = {
+-    "name": "zoom-tunnel",
+-    "code": "tunnel",
+-    "order": 30,
+-    "arr": lambda r: ["pop"],
+-    "paths": ["fly"],
+-    "bgs": ["radial-glow", "floating-orbs", "solid-gradient"],
+-    "size": 1.1,
+-}
+diff --git a/presets/vaporwave.py b/presets/vaporwave.py
+new file mode 100644
+index 0000000..b9ed0d0
+--- /dev/null
++++ b/presets/vaporwave.py
+@@ -0,0 +1,56 @@
++from presets._color import make_palette
++from presets._rand import JS as RJS
++
++
++def _pal(r):
++    hues = r.choice([(.75, .95), (.8, .92), (.5, .62)])
++    return make_palette(r, hues=hues, bg_s=(.5, .9), bg_l=(.1, .2), accent_s=(.8, 1.0), accent_l=(.62, .74),
++                        accent_offsets=(.33, -.33, .5, .17, -.17))
++
++
++PRESET = {
++    "name": "vaporwave", "code": "vaporwave", "category": "artistic", "order": 410,
++    "palette_fn": _pal, "keep_colors": True,
++    "arr": lambda r: r.sample(["fade", "pop", "rise", "slide", "zoom", "glitch", "wipe"], 3),
++    "paths": ["curve", "straight", "fly", "wave", "circuit"],
++    "bgs": ["solid-gradient", "radial-glow", "subtle-grid"],
++    "size": (1.0, 1.2),
++    "fonts": ["'Trebuchet MS', sans-serif", "'Arial Black', Arial, sans-serif", "Verdana, Geneva, sans-serif",
++              "'Courier New', Courier, monospace"],
++    "js": RJS + r"""
++const nShape=Math.floor(between(2,5,1)), chk=between(60,110,3), horizon=between(.52,.64,4), moonOn=pick([0,1],5), spinS=between(.2,.7,6);
++const MODELS=[
++  {v:[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],e:[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]},
++  {v:[[-1,1,-1],[1,1,-1],[1,1,1],[-1,1,1],[0,-1.2,0]],e:[[0,1],[1,2],[2,3],[3,0],[0,4],[1,4],[2,4],[3,4]]},
++  {v:[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],e:[[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[2,5],[3,4],[3,5]]}
++];
++const proj=(v,ax,ay,cx,cy,s)=>{let x=v[0],y=v[1],z=v[2],c=Math.cos(ay),sn=Math.sin(ay),x2=x*c+z*sn,z2=-x*sn+z*c; c=Math.cos(ax); sn=Math.sin(ax);
++  const y2=y*c-z2*sn,z3=y*sn+z2*c,f=1/(1+z3*.25); return [cx+x2*s*f,cy+y2*s*f];};
++HOOKS.background=(ctx,t,pal)=>{
++  const hy=H*horizon; ctx.save();
++  let g=ctx.createLinearGradient(0,0,0,hy); g.addColorStop(0,pal.bg1); g.addColorStop(1,mixa(pal.accent,pal.bg2,.5,1)); ctx.fillStyle=g; ctx.fillRect(0,0,W,hy);
++  if(moonOn){const r=W*.16; g=ctx.createLinearGradient(0,hy*.25,0,hy*.25+2*r); g.addColorStop(0,pal.text); g.addColorStop(1,pal.accent);
++    ctx.globalAlpha=.85; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(W/2,hy*.5,r,0,TAU); ctx.fill();}
++  ctx.globalAlpha=1;
++  for(let i=0;i<nShape;i++){
++    const m=MODELS[Math.floor(rnd(i+3)*3)], cx=W*(.15+.7*rnd(i+5))+30*Math.sin(t*.3+i), cy=hy*(.25+.5*rnd(i+7))+18*Math.sin(t*.4+i*2), s=W*(.05+.05*rnd(i+9));
++    ctx.strokeStyle=(i%2)?pal.accent:pal.text; ctx.globalAlpha=.55; ctx.lineWidth=3;
++    const pts=m.v.map(v=>proj(v,t*spinS*.7+i,t*spinS+i*2,cx,cy,s));
++    ctx.beginPath(); for(const e of m.e){ctx.moveTo(pts[e[0]][0],pts[e[0]][1]); ctx.lineTo(pts[e[1]][0],pts[e[1]][1]);} ctx.stroke();
++  }
++  ctx.globalAlpha=1;
++  g=ctx.createLinearGradient(0,hy,0,H); g.addColorStop(0,pal.bg2); g.addColorStop(1,pal.bg1); ctx.fillStyle=g; ctx.fillRect(0,hy,W,H-hy);
++  const rows=12; for(let i=0;i<rows;i++){
++    const p0=((i/rows)+t*.05)%1, p1=(((i+1)/rows)+t*.05)%1; if(p1<p0) continue;
++    const y0=hy+(H-hy)*p0*p0, y1=hy+(H-hy)*p1*p1;
++    for(let j=-8;j<8;j++){
++      if(((i+j+Math.floor(t*.05*rows))&1)===0) continue;
++      const w0=(y0-hy)*chk/60, w1=(y1-hy)*chk/60;
++      ctx.fillStyle=rgba(pal.accent,.1); ctx.beginPath(); ctx.moveTo(W/2+j*w0,y0); ctx.lineTo(W/2+(j+1)*w0,y0); ctx.lineTo(W/2+(j+1)*w1,y1); ctx.lineTo(W/2+j*w1,y1); ctx.closePath(); ctx.fill();
++    }
++  }
++  ctx.restore();
++};
++HOOKS.word=(st,k,t)=>{const P=SE[k.sec].pal; st.col=P.text; st.shadow=`0 0 20px ${P.accent}, 0 3px 14px rgba(0,0,0,.6)`;};
++""",
++}
+diff --git a/presets/wave.py b/presets/wave.py
+deleted file mode 100644
+index add6607..0000000
+--- a/presets/wave.py
++++ /dev/null
+@@ -1,14 +0,0 @@
+-PRESET = {
+-    "name": "wave-rider",
+-    "code": "wave",
+-    "order": 150,
+-    "palettes": [
+-    {"bg1": "#03045e", "bg2": "#0077b6", "text": "#ffffff", "accent": "#00f5d4"},
+-    {"bg1": "#2b0a3d", "bg2": "#ff4d6d", "text": "#fff1e6", "accent": "#ffd166"},
+-    {"bg1": "#0b132b", "bg2": "#1c2541", "text": "#e0fbfc", "accent": "#5bc0be"},
+-],
+-    "arr": lambda r: r.sample(["rise", "pop", "slide", "fade"], 3),
+-    "paths": ["fly"],
+-    "bgs": ["solid-gradient", "aurora", "floating-orbs"],
+-    "size": 1.0,
+-}

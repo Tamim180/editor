@@ -17,7 +17,6 @@ PRESET = {
               "Georgia, 'Times New Roman', serif"],
     "js": RJS + r"""
 const nB=Math.floor(between(5,10,1)), sizeB=between(.2,.36,2), speed=between(.04,.14,3), alphaB=between(.28,.5,4), mixB=between(0,.6,5);
-const mixa=(a,b,f,al)=>{const A=hx(a),B=hx(b);return `rgba(${Math.round(A[0]+(B[0]-A[0])*f)},${Math.round(A[1]+(B[1]-A[1])*f)},${Math.round(A[2]+(B[2]-A[2])*f)},${al})`;};
 HOOKS.background=(ctx,t,pal)=>{
   ctx.save(); ctx.globalCompositeOperation='screen';
   for(let i=0;i<nB;i++){
