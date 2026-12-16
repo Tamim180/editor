@@ -17,6 +17,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import styles
@@ -341,7 +343,7 @@ def _build_html(lines, style, width, height):
 
 def render_video(lines, style, output_path, width=1920, height=1080, fps=30,
                  total_duration=None, keep_frames=False, watch=False, watch_every=3,
-                 progress_callback=None, control=None):
+                 progress_callback=None, control=None, workers=1):
     """
     Renders the lyric video to output_path (silent .mp4) with a live progress bar.
     watch=True also opens a visible (scaled-down) Chromium window that mirrors the
@@ -357,6 +359,9 @@ def render_video(lines, style, output_path, width=1920, height=1080, fps=30,
         )
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg not found on PATH. Install it first.")
+    workers = int(workers)
+    if not 1 <= workers <= 10:
+        raise ValueError("Chromium workers must be between 1 and 10.")
 
     import progress
     prog = progress.Progress(callback=progress_callback)
@@ -425,53 +430,85 @@ def render_video(lines, style, output_path, width=1920, height=1080, fps=30,
                     control.checkpoint()
                 prog.update(i + 1, f"cached frame {i + 1}/{n_frames}")
         else:
-            prog.stage(f"Starting browser{' + watch window' if watch else ''} "
+            active_workers = min(workers, n_frames)
+            prog.stage(f"Starting {active_workers} Chromium workers"
+                       f"{' + watch window' if watch else ''} "
                        f"({n_frames} frames, {total_duration:.1f}s at {fps}fps)")
-            with sync_playwright() as p:
-                browser = p.chromium.launch()
-                page = browser.new_page(viewport={"width": width, "height": height})
-                page.goto(f"file://{html_path}")
-                page.evaluate("document.fonts.ready")
-                page.evaluate("Promise.all(window.__fontPromises || [])")
-                page.evaluate("window.__ready = true")
-                page.wait_for_timeout(150)
+            prog.stage(f"Rendering frames ({cached_count}/{n_frames} cached, "
+                       f"{active_workers} workers)", n_frames)
+            progress_lock = threading.Lock()
+            stop_event = threading.Event()
+            rendered = [0]
 
-                pbrowser = pv = None
-                if watch:
+            def render_worker(worker_index):
+                with sync_playwright() as p:
+                    browser = p.chromium.launch()
+                    pbrowser = pv = None
                     try:
-                        scale = min(1.0, 860 / height, 1300 / width)
-                        pw_, ph_ = int(width * scale), int(height * scale)
-                        pbrowser = p.chromium.launch(headless=False, args=[
-                            f"--window-size={pw_ + 16},{ph_ + 110}", "--window-position=40,20"])
-                        pv = pbrowser.new_page(viewport={"width": pw_, "height": ph_})
-                        pv.goto(f"file://{html_path}")
-                        pv.evaluate("document.fonts.ready")
-                        pv.evaluate("Promise.all(window.__fontPromises || [])")
-                        pv.evaluate("window.__ready = true")
-                        pv.evaluate(f"document.documentElement.style.zoom = {scale}")
-                    except Exception as e:
-                        print(f"  (couldn't open the watch window: {e}) - continuing without it")
-                        pbrowser = pv = None
+                        page = browser.new_page(viewport={"width": width, "height": height})
+                        page.goto(f"file://{html_path}")
+                        page.evaluate("document.fonts.ready")
+                        page.evaluate("Promise.all(window.__fontPromises || [])")
+                        page.evaluate("window.__ready = true")
+                        page.wait_for_timeout(150)
 
-                prog.stage(f"Rendering frames ({cached_count}/{n_frames} cached)", n_frames)
-                for i in range(n_frames):
-                    if control:
-                        control.checkpoint()
-                    t = i / fps
-                    frame_path = os.path.join(tmp_dir, f"frame_{i:06d}.jpg")
-                    if not (os.path.isfile(frame_path) and os.path.getsize(frame_path) > 0):
-                        page.evaluate(f"window.__setTime({t})")
-                        frame_bytes = page.screenshot(type="jpeg", quality=95)
-                        partial_frame = frame_path + ".partial"
-                        with open(partial_frame, "wb") as frame_file:
-                            frame_file.write(frame_bytes)
-                        os.replace(partial_frame, frame_path)
-                    if pv is not None and i % max(1, watch_every) == 0:
-                        try:
-                            pv.evaluate(f"window.__setTime({t})")
-                        except Exception:      # watch window was closed - just keep rendering
-                            pv = None
-                    prog.update(i + 1, f"t={t:5.1f}s")
+                        if watch and worker_index == 0:
+                            try:
+                                scale = min(1.0, 860 / height, 1300 / width)
+                                pw_, ph_ = int(width * scale), int(height * scale)
+                                pbrowser = p.chromium.launch(headless=False, args=[
+                                    f"--window-size={pw_ + 16},{ph_ + 110}",
+                                    "--window-position=40,20"])
+                                pv = pbrowser.new_page(viewport={"width": pw_, "height": ph_})
+                                pv.goto(f"file://{html_path}")
+                                pv.evaluate("document.fonts.ready")
+                                pv.evaluate("Promise.all(window.__fontPromises || [])")
+                                pv.evaluate("window.__ready = true")
+                                pv.evaluate(f"document.documentElement.style.zoom = {scale}")
+                            except Exception as e:
+                                print(f"  (couldn't open the watch window: {e}) - continuing without it")
+                                if pbrowser is not None:
+                                    pbrowser.close()
+                                pbrowser = pv = None
+
+                        for i in range(worker_index, n_frames, active_workers):
+                            if stop_event.is_set():
+                                break
+                            if control:
+                                control.checkpoint()
+                            t = i / fps
+                            frame_path = os.path.join(tmp_dir, f"frame_{i:06d}.jpg")
+                            if not (os.path.isfile(frame_path) and os.path.getsize(frame_path) > 0):
+                                page.evaluate(f"window.__setTime({t})")
+                                frame_bytes = page.screenshot(type="jpeg", quality=95)
+                                partial_frame = frame_path + ".partial"
+                                with open(partial_frame, "wb") as frame_file:
+                                    frame_file.write(frame_bytes)
+                                os.replace(partial_frame, frame_path)
+                            if pv is not None and i % max(1, watch_every * active_workers) == 0:
+                                try:
+                                    pv.evaluate(f"window.__setTime({t})")
+                                except Exception:  # watch window was closed; continue rendering
+                                    pv = None
+                            with progress_lock:
+                                rendered[0] += 1
+                                prog.update(rendered[0], f"t={t:5.1f}s")
+                    finally:
+                        if pbrowser is not None:
+                            pbrowser.close()
+                        browser.close()
+
+            with ThreadPoolExecutor(max_workers=active_workers,
+                                    thread_name_prefix="lrcvid-chromium") as pool:
+                futures = [pool.submit(render_worker, i) for i in range(active_workers)]
+                try:
+                    for future in as_completed(futures):
+                        future.result()
+                except Exception:
+                    stop_event.set()
+                    for future in futures:
+                        future.cancel()
+                    raise
 
         os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
         partial_output = output_path + ".partial.mp4"

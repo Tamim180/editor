@@ -66,11 +66,12 @@ class RenderWorker(QObject):
                 if resume_path:
                     self.report_progress("Loading saved project for resume", -1)
                     project = app.load_project(str(Path(resume_path).expanduser()))
+                    project["workers"] = int(self.config.get("workers", project.get("workers", 1)))
                 else:
                     project = self._make_project()
                     app.save_project(project)
                 app.run_render(project, progress_callback=self.report_progress,
-                               control=self.control)
+                               control=self.control, workers=project.get("workers", 1))
             self.done.emit(project["output"], project["style"])
         except OperationCancelled:
             self.cancelled.emit()
@@ -181,7 +182,8 @@ class RenderWorker(QObject):
             "lrc_path": str(Path(lyric_path).resolve()), "word_synced": word_synced,
             "lines": [line.to_dict() for line in lines], "style": style,
             "width": int(c.get("width", 1920)), "height": int(c.get("height", 1080)),
-            "fps": int(c.get("fps", 30)), "output": output_path,
+            "fps": int(c.get("fps", 30)),
+            "workers": int(c.get("workers", 1)), "output": output_path,
         }
 
 
@@ -331,13 +333,13 @@ class GuiBridge(QObject):
         if path:
             self.logMessage.emit("LYRICS_PATH:" + path)
 
-    @Slot()
-    def resumeProject(self):
+    @Slot(int)
+    def resumeProject(self, workers=1):
         path, _ = QFileDialog.getOpenFileName(
             None, "Resume a saved lyric video project", app.PROJECTS_DIR,
             "LRCVID projects (*.json);;All files (*)")
         if path:
-            self.start({"resumeProject": path})
+            self.start({"resumeProject": path, "workers": workers})
 
     @Slot(str)
     def openOutput(self, path):
@@ -397,6 +399,14 @@ class GuiBridge(QObject):
             if not Path(config["resumeProject"]).expanduser().is_file():
                 self._show_failure("Choose an existing saved project JSON to resume.")
                 return
+        try:
+            workers = int(config.get("workers", 1))
+        except (TypeError, ValueError):
+            workers = 0
+        if not 1 <= workers <= 10:
+            self._show_failure("Choose between 1 and 10 Chromium render workers.")
+            return
+        config["workers"] = workers
         if config.get("source") == "lookup" and (not config.get("songTitle", "").strip()
                                                     or not config.get("artist", "").strip()):
             self._show_failure("Enter both the song title and artist.")

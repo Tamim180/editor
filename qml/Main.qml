@@ -526,6 +526,25 @@ ApplicationWindow {
                                 TextField { id: heightField; Layout.preferredWidth: 76; text: "1080"; placeholderText: "Height"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                 TextField { id: fpsField; Layout.preferredWidth: 76; text: "30"; placeholderText: "FPS"; inputMethodHints: Qt.ImhDigitsOnly; palette.text: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                             }
+                            RowLayout { Layout.fillWidth: true; spacing: 8
+                                Text { text: "Chromium workers"; color: root.muted; font.pixelSize: 9 }
+                                SpinBox {
+                                    id: workersSpin
+                                    from: 1; to: 10; value: 1; editable: true
+                                    Layout.preferredWidth: 94
+                                    contentItem: TextInput {
+                                        text: workersSpin.displayText
+                                        color: root.text; font.pixelSize: 10
+                                        horizontalAlignment: Qt.AlignHCenter
+                                        verticalAlignment: Qt.AlignVCenter
+                                        readOnly: !workersSpin.editable
+                                        validator: workersSpin.validator
+                                        inputMethodHints: Qt.ImhDigitsOnly
+                                    }
+                                    background: Rectangle { radius: 8; color: root.panelRaised; border.color: root.border }
+                                }
+                                Text { text: "1–10 independent Chromium windows"; color: root.muted; font.pixelSize: 9 }
+                            }
                         }
                     }
 
@@ -578,7 +597,7 @@ ApplicationWindow {
                                     onClicked: {
                                         root.lastLog = ""
                                         root.showLog = true
-                                        backend.resumeProject()
+                                        backend.resumeProject(workersSpin.value)
                                     }
                                     background: Rectangle { radius: 8; color: "#18333a"; border.color: "#31535e" }
                                     contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 8; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
@@ -604,6 +623,7 @@ ApplicationWindow {
                                             editStyle: editStyle.currentText, template: templateStyle.currentText,
                                             preset: classicStyle.currentText, width: widthField.text,
                                             height: heightField.text, fps: fpsField.text,
+                                            workers: workersSpin.value,
                                             fxMode: fxMode.currentIndex === 1 ? "manual" : "random",
                                             fxSelections: root.fxSelections
                                         })

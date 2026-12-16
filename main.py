@@ -7,10 +7,12 @@ Usage:
   python main.py config.json                  config file mode
   python main.py --resume project.json        resume rendering a saved project without lyric lookup/alignment
   python main.py --edit project.json [opts]   re-render / fix sync on an existing project
+  python main.py --resume project.json --workers 4   render with four Chromium workers
 
 Render options (any mode):
   --watch              also open a live Chromium window that mirrors the animation
   --watch-every N     update the watch window every N frames (default 3; higher = faster render)
+  --workers N         Chromium frame-rendering workers (1-10; default 1)
 
 Sync-fix options (used with --edit):
   --offset SECONDS     shift every timestamp (e.g. --offset 1.2 or --offset -0.8)
@@ -69,6 +71,18 @@ def parse_seed(raw):
     if not raw:
         return random.randrange(1, 10**6)
     return int(raw) if raw.isdigit() else raw
+
+
+def ask_workers():
+    while True:
+        raw = ask("Chromium render workers (1-10)", default=1)
+        try:
+            workers = int(raw)
+        except ValueError:
+            workers = 0
+        if 1 <= workers <= 10:
+            return workers
+        print("  Enter a whole number from 1 to 10.")
 
 
 def make_style(pick, seed):
@@ -222,7 +236,7 @@ def get_lyrics_interactive():
     return lrc_path, default_title
 
 
-def interactive_config():
+def interactive_config(workers=None):
     print(f"\n{'='*60}")
     print("  lrcvid  -  interactive setup")
     print(f"{'='*60}\n")
@@ -245,6 +259,7 @@ def interactive_config():
     width = int(ask("Width", default=1920))
     height = int(ask("Height", default=1080))
     fps = int(ask("FPS", default=30))
+    workers = ask_workers() if workers is None else workers
 
     style, pick = choose_style_interactive()
 
@@ -264,6 +279,7 @@ def interactive_config():
         "width": width,
         "height": height,
         "fps": fps,
+        "workers": workers,
         "output": output_path,
     }
     return project
@@ -287,15 +303,19 @@ def project_to_lines(project):
     return [lrc_parser.LyricLine.from_dict(d) for d in project["lines"]]
 
 
-def run_render(project, watch=False, watch_every=3, progress_callback=None, control=None):
+def run_render(project, watch=False, watch_every=3, progress_callback=None, control=None,
+               workers=None):
     lines = project_to_lines(project)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     t0 = time.monotonic()
+    workers = int(project.get("workers", 1) if workers is None else workers)
+    if not 1 <= workers <= 10:
+        raise ValueError("Chromium workers must be between 1 and 10.")
     renderer.render_video(
         lines, project["style"], project["output"],
         width=project["width"], height=project["height"], fps=project["fps"],
         watch=watch, watch_every=watch_every, progress_callback=progress_callback,
-        control=control,
+        control=control, workers=workers,
     )
     mins, secs = divmod(int(time.monotonic() - t0), 60)
     print(f"  Render took {mins}m {secs:02d}s")
@@ -344,8 +364,13 @@ def main():
     parser.add_argument("--fix-line", nargs=2, metavar=("N", "TIME"))
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--watch-every", type=int, default=3)
+    parser.add_argument("--workers", type=int,
+                        help="Chromium frame-rendering workers (1-10; default: saved setting or 1)")
     parser.add_argument("-h", "--help", action="store_true")
     args = parser.parse_args()
+
+    if args.workers is not None and not 1 <= args.workers <= 10:
+        parser.error("--workers must be between 1 and 10")
 
     if args.help:
         print(__doc__)
@@ -353,6 +378,8 @@ def main():
 
     if args.edit:
         project = load_project(args.edit)
+        if args.workers is not None:
+            project["workers"] = args.workers
         lines = project_to_lines(project)
 
         if args.offset is not None:
@@ -368,7 +395,7 @@ def main():
 
         project["lines"] = [l.to_dict() for l in lines]
         save_project(project)
-        run_render(project, args.watch, args.watch_every)
+        run_render(project, args.watch, args.watch_every, workers=args.workers)
         return
 
     if args.config:
@@ -376,12 +403,12 @@ def main():
         if project is None:
             print("  Config mode expects a .json project/config file.")
             sys.exit(1)
-        run_render(project, args.watch, args.watch_every)
+        run_render(project, args.watch, args.watch_every, workers=args.workers)
         return
 
-    project = interactive_config()
+    project = interactive_config(workers=args.workers)
     save_project(project)
-    run_render(project, args.watch, args.watch_every)
+    run_render(project, args.watch, args.watch_every, workers=args.workers)
     post_render_loop(project, args.watch, args.watch_every)
 
 
