@@ -212,6 +212,10 @@ def build_plan(lines, style, W, H):
     mode = style.get("edit") or "pen-trail"
     if mode not in MODE_CFG:
         mode = "pen-trail"
+    mix_info = None
+    if mode == "mix":      # several presets in one video: see presets/mix.py
+        from presets import mix as _mix
+        mix_info = _mix.setup(seed, style)
     pool = MODE_PALS.get(mode, styles.PALETTES)
     pfn = PRESETS.get(mode, {}).get("palette_fn")      # presets can generate fresh random palettes per seed
     video_pals = [pfn(rng) for _ in range(3)] if pfn else rng.sample(pool, min(3, len(pool)))
@@ -251,7 +255,12 @@ def build_plan(lines, style, W, H):
     font_files = {}
     for si, g in enumerate(groups):
         r2 = random.Random(seed * 7919 + _crc(g["key"]))
-        font = r2.choice(fonts)
+        comp = mix_info["assign"](g["key"], si) if mix_info else None   # mix: which preset owns this section
+        cfg_mode = comp or mode
+        fonts_s = _fonts_for(comp) if comp else fonts
+        pals_s = mix_info["pals"][comp] if comp else video_pals
+        size_s = mix_info["size"][comp] if comp else size_mul
+        font = r2.choice(fonts_s)
         if font.startswith("file:"):
             fam = f"LVF{_crc(font) % 10000}"
             font_files[fam] = os.path.abspath(os.path.join(styles.FONT_DIR, font[5:]))
@@ -260,21 +269,23 @@ def build_plan(lines, style, W, H):
             font_css = font
         if mode == "pen-trail":
             sec = {
-                "pal": r2.choice(video_pals), "font": font_css, "bg": r2.choice(styles.BACKGROUND_TYPES),
+                "pal": r2.choice(pals_s), "font": font_css, "bg": r2.choice(styles.BACKGROUND_TYPES),
                 "path": r2.choice(PATH_TYPES), "pattern": r2.choice(PATTERNS),
                 "arrivals": r2.sample(ARRIVALS, 3), "idles": r2.sample(IDLES, 2),
                 "camera": r2.choice(CAMERAS), "caps": r2.random() < .5,
             }
         else:
-            cfg = MODE_CFG[mode]
+            cfg = MODE_CFG[cfg_mode]
             sec = {
-                "pal": r2.choice(video_pals), "font": font_css, "bg": r2.choice(cfg["bgs"]),
+                "pal": r2.choice(pals_s), "font": font_css, "bg": r2.choice(cfg["bgs"]),
                 "path": r2.choice(cfg["paths"]), "pattern": r2.choice(PATTERNS),
                 "arrivals": cfg["arr"](r2), "idles": r2.sample(IDLES, 2),
                 "camera": r2.choice(CAMERAS), "caps": (r2.random() < .5) or mode in ("wall", "comic"),
             }
+        if comp:
+            sec["comp"] = comp
         sec["key"] = _crc(g["key"]) % 9973
-        sec["fx"] = _roll_fx(random.Random(seed * 104729 + _crc(g["key"]) + 7), mode)
+        sec["fx"] = _roll_fx(random.Random(seed * 104729 + _crc(g["key"]) + 7), cfg_mode)
         if manual_fx:
             _apply_fx_overrides(sec["fx"], fx_overrides)
         rp = random.Random(seed * 31 + _crc(g["key"]))
@@ -293,7 +304,7 @@ def build_plan(lines, style, W, H):
         k = 0
         for li in g["lines"]:
             for t in ltoks[li]:
-                size = _size(t, rp, W, sec["caps"], size_mul)
+                size = _size(t, rp, W, sec["caps"], size_s)
                 n = max(len(t["text"]), 1)
                 is_line = t["kind"] == "line"
                 bw = W * .8 if is_line else (0.68 if sec["caps"] else 0.6) * size * n
@@ -464,7 +475,7 @@ def build_plan(lines, style, W, H):
         sec["end"] = sections[si + 1]["start"] if si + 1 < len(sections) else total
         del sec["first"]
 
-    return {"mode": mode, "category": PRESETS.get(mode, {}).get("category", ""), "seed": seed % 99991, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections,
+    return {"mode": mode, "category": PRESETS.get(mode, {}).get("category", ""), "seed": seed % 99991, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections, "mix": mix_info["plan"] if mix_info else None,
             "fontFiles": font_files, "total": total}
 
 
@@ -1395,6 +1406,18 @@ window.__setTime=function(t){
 """
 
 
+def _preset_js(plan):
+    js = PRESETS.get(plan["mode"], {}).get("js", "")
+    return js(plan) if callable(js) else js
+
+
+def _fonts_for(code):
+    fonts = styles.available_fonts()
+    if code in MODE_CFG and "fonts" in MODE_CFG[code]:
+        fonts = MODE_CFG[code]["fonts"] + [f for f in fonts if f.startswith("file:")]
+    return fonts
+
+
 def build_html(lines, style, width, height):
     plan = build_plan(lines, style, width, height)
     fontface = "".join(
@@ -1404,6 +1427,6 @@ def build_html(lines, style, width, height):
     html = (PAGE.replace("__FONTFACE__", fontface)
             .replace("__W__", str(width)).replace("__H__", str(height))
             .replace("__VARIETY_JS__", VARIETY_JS)
-            .replace("__PRESET_JS__", PRESETS.get(plan["mode"], {}).get("js", ""))
+            .replace("__PRESET_JS__", _preset_js(plan))
             .replace("__PLAN__", json.dumps(plan).replace("</", "<\\/")))
     return html, plan["total"]
