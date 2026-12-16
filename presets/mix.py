@@ -12,7 +12,7 @@ older presets whose look lives inside engine.py (pen-trail, shatter, ink, neon, 
 orbit, wall, spotlight, love-letter, dream-petals, constellation, comic, paper-cutout) cannot.
 
 Optional keys in the style dict (a GUI can set them):
-    "mix":       ["aurora", "film-burn"]   which presets to mix (default: random 2-4 from the seed)
+    "mix":       ["lava-lamp", "film-burn"]   which presets to mix (default: random 2-4 from the seed)
     "mix_mode":  "sections" | "layers"     (default: random)
     "mix_count": 3                         how many presets when "mix" is not given
 """
