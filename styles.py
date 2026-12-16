@@ -24,6 +24,7 @@ import os
 import random
 
 from presets import PRESETS as EDIT_PRESETS
+from presets.mix import components as _mix_components
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(HERE, "templates")
@@ -216,10 +217,11 @@ def list_templates():
 
 # ─── Edit styles (the word-by-word engine) ───────────────────────────────────
 
-EDIT_STYLES = {p["name"]: c for c, p in EDIT_PRESETS.items()}
+EDIT_STYLES = {p["name"]: c for c, p in EDIT_PRESETS.items()
+               if c != "mix" or len(_mix_components()) >= 2}
 
 
-CATEGORIES = ["artistic", "energetic", "chill", "romantic", "sad", "dark"]
+CATEGORIES = ["artistic", "energetic", "chill", "romantic", "sad", "dark", "playful"]
 
 
 def edit_menu():
@@ -242,6 +244,12 @@ def edit_style(code, seed=None):
     if seed in (None, ""):
         seed = random.randrange(1, 10**6)
     return normalize({"edit": code, "_seed": seed})
+
+
+def list_options(code):
+    """Manual options of a style, for a GUI: {key: {"label": str, "choices": [str]}}.
+    Chosen values go in style["options"] = {key: choice}; anything left out follows the seed."""
+    return EDIT_PRESETS.get(code, {}).get("options", {})
 
 
 def pick_edit_for_seed(seed):

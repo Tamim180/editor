@@ -371,6 +371,7 @@ def build_plan(lines, style, W, H):
                     tok["font"] = f_
                     tok["rot"] = round(rp.uniform(-22, 22), 1)
                 tokens.append(tok)
+                tok["li"] = li
                 line_of.append(li)
                 k += 1
         sections.append(sec)
@@ -476,6 +477,7 @@ def build_plan(lines, style, W, H):
         del sec["first"]
 
     return {"mode": mode, "category": PRESETS.get(mode, {}).get("category", ""), "seed": seed % 99991, "manualFx": manual_fx, "W": W, "H": H, "tokens": tokens, "paths": paths, "sections": sections, "mix": mix_info["plan"] if mix_info else None,
+            "opt": style.get("options") or {},
             "fontFiles": font_files, "total": total}
 
 
@@ -1325,6 +1327,7 @@ function drawFX(t){
 /* ---------- main ---------- */
 window.__setTime=function(t){
   let si=0; for(let i=0;i<SE.length;i++) if(SE[i].start<=t) si=i;
+  if(HOOKS.stage){ c2.setTransform(1,0,0,1,0,0); c2.clearRect(0,0,W,H); c2.save(); HOOKS.stage(c2,t,SE[si].pal,si); c2.restore(); return; }
   if(si!==bgIdx){bgIdx=si; bgSetup(si);}
   bgUpdate(t,si);
   const sec=SE[si];

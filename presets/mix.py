@@ -29,7 +29,7 @@ def _crc(s):
 def components():
     """Codes of the presets that can be mixed."""
     from presets import PRESETS
-    return [c for c, p in PRESETS.items() if p.get("js") and "arr" in p and c != CODE]
+    return [c for c, p in PRESETS.items() if p.get("js") and "arr" in p and c != CODE and not p.get("own_words")]
 
 
 def list_components():
