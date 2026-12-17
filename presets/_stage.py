@@ -26,6 +26,7 @@ const txt=(c,s,x,y,size,font,col,align='center',max)=>{c.font=`800 ${size}px ${f
 
 
 TEXT_OPTIONS = {
+    "exit": ("Line exit", ["fall", "zoom", "slide", "rise", "spin"]),
     "layout": ("Word layout", ["centered", "left", "right", "stairs", "arc", "zigzag", "scattered"]),
     "position": ("Lyric position", ["high", "middle", "low"]),
     "colour": ("Word colour", ["classic", "gold", "sky", "rose", "mint", "rainbow"]),
@@ -169,6 +170,27 @@ function camera(c,t){
   else if(CAMERA==='drift'){ x=26*U*Math.sin(t*.4); y=20*U*Math.cos(t*.31); }
   else z=1.04+.035*beatAt(t);
   c.translate(W/2+x,H/2+y); c.rotate(a); c.scale(z,z); c.translate(-W/2,-H/2);
+}
+const EXIT=choose('exit',['fall','zoom','slide','rise','spin'],41);
+function drawLine(c,lay,t,cx,cy,font,col,out,o={}){
+  lay.words.forEach(q=>{
+    const w=q.w; if(t<w.s) return;
+    const x=cx+q.x, y=cy+q.y, on=live(w,t), r=R(w.i+40)-.5;
+    if(!out&&o.impact!==false) impact(c,x,y,q.wd*.55,w,t,o.spark||'#ffffff');
+    c.save(); c.translate(x,y-on*18*U);
+    if(out){ const e=out*out; if(EXIT==='fall') c.translate(r*200*U*e,H*.6*e); else if(EXIT==='zoom') c.scale(1+2*e,1+2*e); else if(EXIT==='slide') c.translate((w.i%2?1:-1)*W*e,0); else if(EXIT==='rise') c.translate(r*160*U*e,-H*.45*e); else { c.rotate(r*9*e); c.scale(1-e,1-e); } c.globalAlpha*=1-out; }
+    const k=punch(w,t,o.from||2.6); c.scale(k,k);
+    if(o.back) o.back(c,q,on);
+    const color=typeof col==='function'?col(w,on):col;
+    if(o.glow){ c.shadowColor=o.glow; c.shadowBlur=(18+26*on)*U; }
+    fxText(c,w,t,lay.size,font,color,o.edge===undefined?'rgba(0,0,0,.45)':o.edge,o.plain);
+    c.restore();
+  });
+}
+function lines(c,LAY,t,cx,cy,font,col,o){
+  const n=lineAt(t);
+  if(n>0){ const out=prog(t,LINES[n].s-.3,.45); if(out<1) drawLine(c,LAY[n-1],t,cx,cy,font,col,out,o); }
+  if(LAY[n]) drawLine(c,LAY[n],t,cx,cy,font,col,0,o);
 }
 const dim=(c,a)=>{c.fillStyle=`rgba(0,0,0,${a})`; c.fillRect(0,0,W,H);};
 const live=(w,t)=>prog(t,w.s,.08)*(1-prog(t,w.e,.18));
