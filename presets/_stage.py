@@ -48,7 +48,7 @@ def preset(name, code, category, order, options, js, hues=(0.0, 1.0)):
         "options": {k: {"label": label, "choices": choices} for k, (label, choices) in {**options, **TEXT_OPTIONS}.items()},
         "palette_fn": pal, "keep_colors": True, "size": 1.0,
         "arr": lambda r: ["fade"], "paths": ["straight"], "bgs": ["solid-gradient"],
-        "js": JS + js + "\nconst inner=HOOKS.stage; HOOKS.stage=(c,t,pal,si)=>{ camera(c,t); inner(c,t,pal,si); };",
+        "js": JS + js + "\nconst inner=HOOKS.stage; HOOKS.stage=(c,t,pal,si)=>{ if(typeof camera==='function') camera(c,t); inner(c,t,pal,si); };",
     }
 
 # Helpers for song-driven styles: line timing, wrapped word layout, held/pop progress, soft glows.
