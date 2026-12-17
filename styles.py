@@ -221,7 +221,7 @@ EDIT_STYLES = {p["name"]: c for c, p in EDIT_PRESETS.items()
                if c != "mix" or len(_mix_components()) >= 2}
 
 
-CATEGORIES = ["artistic", "energetic", "chill", "romantic", "sad", "dark", "playful"]
+CATEGORIES = ["artistic", "energetic", "chill", "romantic", "sad", "dark"]
 
 
 def edit_menu():

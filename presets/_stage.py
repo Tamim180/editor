@@ -36,3 +36,31 @@ def preset(name, code, category, order, options, js, hues=(0.0, 1.0)):
         "arr": lambda r: ["fade"], "paths": ["straight"], "bgs": ["solid-gradient"],
         "js": JS + js,
     }
+
+# Helpers for song-driven styles: line timing, wrapped word layout, held/pop progress, soft glows.
+FLOW = r"""
+const lineAt=t=>Math.max(0,lastAt(LINES,t+.25));
+const mc=document.createElement('canvas').getContext('2d');
+function layout(L,size,font,maxW,maxRows){
+  for(;;){
+    mc.font=`800 ${size}px ${font}`;
+    const sp=mc.measureText(' ').width*1.15, rows=[{w:0,items:[]}];
+    L.words.forEach(w=>{
+      const wd=mc.measureText(w.w).width; let r=rows[rows.length-1];
+      if(r.items.length&&r.w+sp+wd>maxW){ r={w:0,items:[]}; rows.push(r); }
+      const x=r.items.length?r.w+sp:0; r.items.push({w,x,wd}); r.w=x+wd;
+    });
+    if((rows.length<=maxRows&&rows.every(r=>r.w<=maxW))||size<14){
+      const lh=size*1.3, out=[];
+      rows.forEach((r,i)=>r.items.forEach(q=>out.push({w:q.w,wd:q.wd,x:-r.w/2+q.x+q.wd/2,y:(i-(rows.length-1)/2)*lh})));
+      return {size,words:out,rows:rows.length,h:rows.length*lh,wide:Math.max(...rows.map(r=>r.w))};
+    }
+    size*=.92;
+  }
+}
+const hold=(w,t)=>(w.e-w.s>=.7&&t>=w.s&&t<w.e)?clamp((t-w.s)/(w.e-w.s)):0;
+const beatAt=t=>{const n=lastAt(WORDS,t); return n<0?0:Math.exp(-(t-WORDS[n].s)*5);};
+const glow=(c,x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,Math.max(r,1)); g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,`rgba(${col},0)`); c.fillStyle=g; c.fillRect(x-r,y-r,2*r,2*r);};
+const R=i=>rnd(i*7.13+D.seed%997);
+const mod=(v,m)=>((v%m)+m)%m;
+"""
