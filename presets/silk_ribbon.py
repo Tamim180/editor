@@ -56,7 +56,7 @@ HOOKS.stage=(c,t,pal)=>{
       c.fillStyle='rgba(0,0,0,.25)'; c.beginPath(); for(let x=from;x<=to;x+=20) c.lineTo(x,y0+curve(x,t,ri,k)-th*.5+34*U); for(let x=to;x>=from;x-=20) c.lineTo(x,y0+curve(x,t,ri,k)+th*.5+34*U); c.fill();
       band(c,y0,th,t,ri,k,from,to,silk,1);
       rows[key].forEach(q=>{
-        const w=q.w, h=hold(w,t), letters=GR(w.w), on=live(w,t), wx=W/2+q.x, wy=y0+curve(wx,t,ri,k);
+        const w=q.w, h=hold(w,t), letters=GR(capsOf(w)?w.w.toUpperCase():w.w), on=live(w,t), mode=entranceOf(w), hm=heldOf(w), wx=W/2+q.x, wy=y0+curve(wx,t,ri,k);
         if(!out){ impact(c,wx,wy,q.wd*.55,w,t,'#ffffff'); if(on>0) glow(c,wx,wy,q.wd*.8+90*U,'255,255,255',.3*on); }
         mc.font=`800 ${lay.size}px ${FONT}`;
         let done=0;
@@ -66,9 +66,11 @@ HOOKS.stage=(c,t,pal)=>{
           const lp=prog(t,w.s+i*Math.min(.05,(w.e-w.s)/letters.length),.3);
           const y=y0+curve(x,t,ri,k), ang=Math.atan((curve(x+10,t,ri,k)-curve(x-10,t,ri,k))/20);
           c.save(); c.translate(x,y); c.rotate(ang); c.scale(sc,sc);
-          const s=1+(lp>0?1.3*Math.sin(Math.PI*lp):0)+.16*on+.14*h; 
-          c.translate(0,-(lp>0?110*Math.sin(Math.PI*lp):0)*U-on*18*U+h*9*U*Math.sin(t*11-i*.8)); c.scale(s,s);
-          c.globalAlpha=lp>0?1:.25;
+          const s=1+(lp>0?1.3*Math.sin(Math.PI*lp):0)+.16*on+h*(hm==='bulge'?.3+.4*Math.max(0,Math.sin(t*8-i*.8)):.35); 
+          if(lp>0){ const u=1-eOut(lp); if(mode==='spin') c.rotate(u*(i%2?5:-5)); else if(mode==='drop') c.translate(0,-u*lay.size*2.5); else if(mode==='gather') c.translate(u*(R(w.i+i)-.5)*lay.size*8,u*(R(w.i*3+i)-.5)*lay.size*8); else if(mode==='flip') c.scale(1,Math.max(.05,eBack(lp))); else if(mode==='stretch') c.scale(1+u*1.6,1); }
+          if(h>0&&hm==='shake') c.translate(Math.sin(t*61+i*7)*10*h*U,Math.sin(t*47+i*3)*10*h*U);
+          c.translate(0,-(lp>0?110*Math.sin(Math.PI*lp):0)*U-on*18*U+h*(hm==='wave'||hm==='echo'?30:8)*U*Math.sin(t*11-i*.8)); c.scale(s,s);
+          const gq=gapAt(t); c.globalAlpha=(lp>0?1:.25)*(gq?1-.8*gq.k:1);
           if(lp>0&&t<w.e){ c.shadowColor='#fff'; c.shadowBlur=30*U; }
           c.lineJoin='round'; c.lineWidth=9*U; c.strokeStyle='rgba(0,0,0,.35)'; c.font=`800 ${lay.size}px ${FONT}`; c.textAlign='center'; c.textBaseline='middle'; if(lp>0) c.strokeText(ch,0,0);
           txt(c,ch,0,0,lay.size,FONT,lp>0?'#ffffff':'#ffe9ee'); c.restore();
@@ -82,5 +84,13 @@ HOOKS.stage=(c,t,pal)=>{
   if(n>0){ const out=prog(t,LINES[n].s-.35,.6); if(out<1) draw(n-1,out); }
   draw(n,0);
   c.restore();
-  };
+  
+  const gp=gapAt(t);
+  if(gp){
+    const pts=gapPath(t,gp,W/2,H*.5,W*.2,H*.5);
+    c.globalAlpha=gp.k;
+    for(let i=1;i<pts.length;i++){ const wd=(14+34*Math.abs(Math.sin(i*.11-t*3)))*U; stroke(c,[pts[i-1],pts[i]],wd,i%26<13?silk[1]:silk[2]); }
+    stroke(c,pts,3*U,'rgba(255,255,255,.8)');
+    if(pts.length){ c.fillStyle='#ffffff'; heart(c,...pts[pts.length-1],28*U*(1+.3*Math.sin(t*9))); c.fill(); }
+  }};
 """)

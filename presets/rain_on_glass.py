@@ -48,10 +48,9 @@ HOOKS.stage=(c,t,pal)=>{
       const h=hold(w,t), x=W/2+q.x+5*U*Math.sin(t*1.3+w.i)+h*3*U*Math.sin(t*47), y=H*.45+q.y+7*U*Math.sin(t*.9+w.i*.7)+out*out*H*.45;
       c.save(); c.globalAlpha=1-out;
       const s=punch(w,t,2.6), on=live(w,t); c.translate(x,y-on*18*U); c.scale(s,s*(1+out*.8));
-      c.save(); c.beginPath(); c.rect(-q.wd/2-30*U,-lay.size,(q.wd+60*U)*p,lay.size*2); c.clip();
+      c.save();
       c.shadowColor=`rgba(${city[2][0]},1)`; c.shadowBlur=(22+30*h+34*on)*U;
-      c.lineJoin='round'; c.lineWidth=10*U; c.strokeStyle='rgba(0,0,0,.45)'; c.font=`800 ${lay.size}px ${FONT}`; c.textAlign='center'; c.textBaseline='middle'; c.strokeText(w.w,0,0);
-      txt(c,w.w,0,0,lay.size,FONT,on>.3?pal.accent:'#ffffff'); c.restore();
+      fxText(c,w,t,lay.size,FONT,on>.3?pal.accent:'#ffffff','rgba(0,0,0,.45)'); c.restore();
       if(p<1){ glow(c,-q.wd/2+q.wd*p,0,55*U,'255,255,255',.7); }
       for(let d=0;d<3;d++){
         const id=w.i*9+d, age=t-w.s-.25-R(id)*.7; if(age<=0) continue;
@@ -68,5 +67,13 @@ HOOKS.stage=(c,t,pal)=>{
   if(n>0){ const q=prog(t,LINES[n].s-.3,.6); if(q>0&&q<1){ const x=-W*.4+W*1.8*eio(q); c.save(); c.translate(x,H*.45); c.rotate(.25); const g=c.createLinearGradient(-W*.25,0,W*.25,0); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(.5,'rgba(255,255,255,.16)'); g.addColorStop(1,'rgba(255,255,255,0)'); c.fillStyle=g; c.fillRect(-W*.25,-H,W*.5,H*2); c.restore(); } }
   const fl=Math.floor(t/4.7), ft=t-fl*4.7;
   if(rain==='storm'&&ft<.35){ c.fillStyle=`rgba(220,235,255,${.35*(1-ft/.35)*(Math.sin(ft*60)>0?1:.3)})`; c.fillRect(0,0,W,H); }
+  const gp=gapAt(t);
+  if(gp){
+    const pts=gapPath(t,gp,W/2,H*.45,W*.2,H*.45);
+    c.globalAlpha=gp.k; c.shadowColor=`rgba(${city[2][0]},1)`; c.shadowBlur=30*U;
+    stroke(c,pts,24*U,'rgba(235,245,255,.35)'); stroke(c,pts,9*U,'#ffffff'); c.shadowBlur=0;
+    for(let i=6;i<pts.length;i+=14){ const len=Math.min(90,(pts.length-i)*2)*U*R(i); stroke(c,[pts[i],[pts[i][0],pts[i][1]+len]],4*U,'rgba(235,245,255,.6)'); c.fillStyle='#fff'; c.beginPath(); c.arc(pts[i][0],pts[i][1]+len,5*U,0,TAU); c.fill(); }
+    if(pts.length) glow(c,...pts[pts.length-1],70*U,'255,255,255',.9);
+  }
 };
 """)
