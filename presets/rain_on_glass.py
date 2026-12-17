@@ -10,45 +10,48 @@ const CITY={'blue-night':['#050b1c','#14294a',['120,170,255','200,225,255','255,
 const city=CITY[opt('city',Object.keys(CITY),1)];
 const rain=opt('rain',['drizzle','steady','storm'],2), RN={drizzle:120,steady:220,storm:380}[rain];
 const FONT={script:"'Segoe Script','Dancing Script','Comic Sans MS',cursive",rounded:"'Trebuchet MS',Verdana,sans-serif",serif:"Georgia,'DejaVu Serif',serif"}[opt('writing',['script','rounded','serif'],3)];
-const LAY=LINES.map(L=>layout(L,(TALL?118:104)*U,FONT,W*.82,TALL?5:3));
+const LAY=LINES.map(L=>layout(L,(TALL?168:150)*U,FONT,W*.82,TALL?5:3));
 HOOKS.stage=(c,t,pal)=>{
   grad(c,city[0],city[1]);
   const b=beatAt(t);
-  for(let i=0;i<46;i++){
-    const car=i<10, sp=car?(90+200*R(i))*(i%2?1:-1):8*(R(i)-.5);
-    const x=mod(R(i+1)*W+t*sp*U,W+300*U)-150*U, y=car?H*(.72+.16*R(i+2)):H*(.12+.68*R(i+2))+14*U*Math.sin(t*.6+i);
-    const r=(30+90*R(i+3))*U*(1+.18*b);
-    glow(c,x,y,r,city[2][i%3],.28+.22*Math.sin(t*(1+R(i))+i)**2);
+  for(let i=0;i<26;i++){
+    const car=i<4, sp=car?(90+200*R(i))*(i%2?1:-1):8*(R(i)-.5);
+    const x=mod(R(i+1)*W+t*sp*.35*U,W+300*U)-150*U, y=car?H*(.72+.16*R(i+2)):H*(.12+.68*R(i+2))+14*U*Math.sin(t*.6+i);
+    const r=(30+90*R(i+3))*U;
+    glow(c,x,y,r,city[2][i%3],.16+.08*Math.sin(t*.5+i)**2);
     c.fillStyle=`rgba(${city[2][i%3]},.16)`; c.beginPath(); c.arc(x,y,r*.42,0,TAU); c.fill();
   }
-  c.strokeStyle='rgba(200,225,255,.28)'; c.lineWidth=2*U;
+  c.strokeStyle='rgba(200,225,255,.13)'; c.lineWidth=2*U;
   const lean=rain==='storm'?.28:.1;
   c.beginPath();
   for(let i=0;i<RN;i++){
-    const len=(40+80*R(i+50))*U, y=mod(R(i+60)*H+t*(1400+900*R(i))*U,H+len)-len, x=mod(R(i+70)*W*1.3-y*lean,W);
+    const len=(40+80*R(i+50))*U, y=mod(R(i+60)*H+t*(800+500*R(i))*U,H+len)-len, x=mod(R(i+70)*W*1.3-y*lean,W);
     c.moveTo(x,y); c.lineTo(x-len*lean,y+len);
   }
   c.stroke();
   c.fillStyle='rgba(190,210,235,.09)'; c.fillRect(0,0,W,H);
-  for(let i=0;i<150;i++){
+  for(let i=0;i<60;i++){
     const slide=i%5===0, r=(3+9*R(i+80)**2)*U*(slide?1.5:1);
-    const u=mod(t*(.06+.12*R(i+81))+R(i+82),1);
+    const u=mod(t*(.03+.06*R(i+81))+R(i+82),1);
     const x=R(i+83)*W+(slide?7*U*Math.sin(u*25+i):0), y=slide?u*u*H*1.15:R(i+84)*H;
     if(slide){ const g=c.createLinearGradient(0,y-160*U,0,y); g.addColorStop(0,'rgba(220,235,255,0)'); g.addColorStop(1,'rgba(220,235,255,.3)'); c.strokeStyle=g; c.lineWidth=r*.9; c.beginPath(); c.moveTo(x,y-160*U); c.lineTo(x,y); c.stroke(); }
     c.fillStyle='rgba(210,230,255,.25)'; c.beginPath(); c.ellipse(x,y,r*.85,r,0,0,TAU); c.fill();
     c.fillStyle='rgba(255,255,255,.7)'; c.beginPath(); c.arc(x-r*.3,y-r*.35,r*.22,0,TAU); c.fill();
   }
+  dim(c,.3);
   const n=lineAt(t);
   const draw=(k,out)=>{
     const lay=LAY[k]; if(!lay) return;
     lay.words.forEach(q=>{
-      const w=q.w, p=prog(t,w.s,Math.max(.22,Math.min(.6,w.e-w.s))); if(p<=0) return;
+      const w=q.w, p=prog(t,w.s,.18); if(p<=0) return;
+      if(!out) impact(c,W/2+q.x,H*.45+q.y,q.wd*.55,w,t,`rgba(${city[2][0]},.95)`);
       const h=hold(w,t), x=W/2+q.x+5*U*Math.sin(t*1.3+w.i)+h*3*U*Math.sin(t*47), y=H*.45+q.y+7*U*Math.sin(t*.9+w.i*.7)+out*out*H*.45;
       c.save(); c.globalAlpha=1-out;
-      const s=1+.16*h+.1*(1-prog(t,w.s,.3)); c.translate(x,y); c.scale(s,s*(1+out*.8));
+      const s=punch(w,t,2.6), on=live(w,t); c.translate(x,y-on*18*U); c.scale(s,s*(1+out*.8));
       c.save(); c.beginPath(); c.rect(-q.wd/2-30*U,-lay.size,(q.wd+60*U)*p,lay.size*2); c.clip();
-      c.shadowColor=`rgba(${city[2][0]},1)`; c.shadowBlur=(22+30*h)*U;
-      txt(c,w.w,0,0,lay.size,FONT,'rgba(255,255,255,.96)'); c.restore();
+      c.shadowColor=`rgba(${city[2][0]},1)`; c.shadowBlur=(22+30*h+34*on)*U;
+      c.lineJoin='round'; c.lineWidth=10*U; c.strokeStyle='rgba(0,0,0,.45)'; c.font=`800 ${lay.size}px ${FONT}`; c.textAlign='center'; c.textBaseline='middle'; c.strokeText(w.w,0,0);
+      txt(c,w.w,0,0,lay.size,FONT,on>.3?pal.accent:'#ffffff'); c.restore();
       if(p<1){ glow(c,-q.wd/2+q.wd*p,0,55*U,'255,255,255',.7); }
       for(let d=0;d<3;d++){
         const id=w.i*9+d, age=t-w.s-.25-R(id)*.7; if(age<=0) continue;

@@ -63,4 +63,14 @@ const beatAt=t=>{const n=lastAt(WORDS,t); return n<0?0:Math.exp(-(t-WORDS[n].s)*
 const glow=(c,x,y,r,col,a)=>{const g=c.createRadialGradient(x,y,0,x,y,Math.max(r,1)); g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,`rgba(${col},0)`); c.fillStyle=g; c.fillRect(x-r,y-r,2*r,2*r);};
 const R=i=>rnd(i*7.13+D.seed%997);
 const mod=(v,m)=>((v%m)+m)%m;
+const dim=(c,a)=>{c.fillStyle=`rgba(0,0,0,${a})`; c.fillRect(0,0,W,H);};
+const live=(w,t)=>prog(t,w.s,.08)*(1-prog(t,w.e,.18));
+const punch=(w,t,from)=>{const p=prog(t,w.s,.3); return (p<1?from+(1-from)*eBack(p):1)+.16*live(w,t)+.14*hold(w,t);};
+function impact(c,x,y,r,w,t,col){
+  const q=prog(t,w.s,.45); if(q<=0||q>=1) return;
+  c.save(); c.translate(x,y); c.globalAlpha*=1-q; c.strokeStyle=col; c.lineCap='round';
+  c.lineWidth=12*U*(1-q); c.beginPath(); c.ellipse(0,0,r*(.6+1.1*eOut(q)),r*(.35+.6*eOut(q)),0,0,TAU); c.stroke();
+  c.lineWidth=8*U; c.beginPath(); for(let i=0;i<14;i++){ const a=i/14*TAU+w.i, d=r*(.7+eOut(q)); c.moveTo(Math.cos(a)*d,Math.sin(a)*d*.6); c.lineTo(Math.cos(a)*(d+70*U*(1-q)),Math.sin(a)*(d+70*U*(1-q))*.6); } c.stroke();
+  c.restore();
+}
 """

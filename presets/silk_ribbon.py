@@ -8,11 +8,11 @@ PRESET = preset("silk-ribbon", "silk-ribbon", "romantic", 550, {
 const silk={crimson:['#5a0618','#c4143c','#ff7a93','#1a0309','#3d0a18'],blush:['#a84a66','#f08ca8','#ffe0e8','#2a0f1c','#5a2a40'],royal:['#14206b','#3550d8','#9db4ff','#050820','#141c4a'],
   emerald:['#04402f','#0f9a70','#8ff0cc','#021410','#0a3328'],gold:['#7a5210','#d9a62e','#fff0b8','#140e03','#3c2b0a']}[opt('silk',['crimson','blush','royal','emerald','gold'],1)];
 const air=opt('petals',['rose-petals','hearts','sparkles'],2), flow=opt('flow',['gentle','wavy','diagonal'],3);
-const FONT="Georgia,'Palatino Linotype','DejaVu Serif',serif", SIZE=(TALL?96:90)*U, BW=SIZE*1.9;
+const FONT="Georgia,'Palatino Linotype','DejaVu Serif',serif", SIZE=(TALL?150:136)*U, BW=SIZE*1.7;
 const GR=(()=>{const g=new Intl.Segmenter(); return s=>[...g.segment(s)].map(x=>x.segment);})();
 const LAY=LINES.map(L=>layout(L,SIZE,FONT,W*.8,TALL?4:3));
-const AMP={gentle:34,wavy:80,diagonal:40}[flow]*U, TILT={gentle:.03,wavy:.02,diagonal:.14}[flow];
-const curve=(x,t,ri,k)=>Math.sin(x*.0052/U*(W>H?.7:1)-t*1.9+ri*.35+k)*AMP+Math.sin(x*.011/U-t*1.1+ri*.25)*AMP*.3+(x-W/2)*TILT*(k%2?1:-1);
+const AMP={gentle:20,wavy:44,diagonal:24}[flow]*U, TILT={gentle:.03,wavy:.02,diagonal:.14}[flow];
+const curve=(x,t,ri,k)=>Math.sin(x*.0052/U*(W>H?.7:1)-t*1.2+ri*.35+k)*AMP+Math.sin(x*.011/U-t*1.1+ri*.25)*AMP*.3+(x-W/2)*TILT*(k%2?1:-1);
 function band(c,y0,th,t,ri,k,from,to,cols,alpha){
   if(to-from<4) return;
   const f=x=>y0+curve(x,t,ri,k), tw=x=>th*(.5+.07*Math.sin(x*.008/U+t*2.3+ri));
@@ -31,8 +31,8 @@ function band(c,y0,th,t,ri,k,from,to,cols,alpha){
 HOOKS.stage=(c,t,pal)=>{
   grad(c,silk[3],silk[4]);
   const b=beatAt(t), n=lineAt(t);
-  for(let i=0;i<16;i++) glow(c,mod(R(i+20)*W+t*30*U*(R(i)-.5),W),mod(R(i+21)*H-t*18*U,H),(60+150*R(i+22))*U*(1+.2*b),'255,200,210',.07+.07*Math.sin(t+i)**2);
-  for(let i=0;i<5;i++) band(c,H*(.08+.21*i)+40*U*Math.sin(t*.7+i*2),(26+44*R(i+7))*U,t*(.8+.2*i),i+3,i,-60,W+60,silk,.32);
+  for(let i=0;i<7;i++) glow(c,mod(R(i+20)*W+t*30*U*(R(i)-.5),W),mod(R(i+21)*H-t*18*U,H),(60+150*R(i+22))*U*(1+.2*b),'255,200,210',.07+.07*Math.sin(t+i)**2);
+  for(let i=0;i<2;i++) band(c,H*(.1+.8*i)+40*U*Math.sin(t*.7+i*2),(26+44*R(i+7))*U,t*(.8+.2*i),i+3,i,-60,W+60,silk,.2);
   const piece=(i,front)=>{
     const depth=front?1.6:.8, sp=(70+110*R(i+1))*U*depth, y=mod(R(i+2)*H+t*sp,H+200*U)-100*U, x=mod(R(i+3)*W+t*45*U*depth+Math.sin(t*1.6+i)*80*U,W+100*U)-50*U;
     const s=(10+18*R(i+4))*U*depth*(1+.25*b)*(air==='sparkles'?.6:1);
@@ -42,11 +42,12 @@ HOOKS.stage=(c,t,pal)=>{
     else { c.fillStyle=i%2?silk[1]:silk[2]; c.beginPath(); c.moveTo(0,-s); c.bezierCurveTo(s*1.3,-s,s,s*.8,0,s); c.bezierCurveTo(-s,s*.8,-s*1.3,-s,0,-s); c.fill(); }
     c.restore();
   };
-  for(let i=0;i<44;i++) piece(i,false);
+  for(let i=0;i<16;i++) piece(i,false);
+  dim(c,.15);
   const draw=(k,out)=>{
     const lay=LAY[k], L=LINES[k], rows={};
     lay.words.forEach(q=>(rows[q.y]=rows[q.y]||[]).push(q));
-    const keys=Object.keys(rows).sort((a,b)=>a-b), count=keys.length, gap=Math.min(BW*1.35,H*.66/count);
+    const keys=Object.keys(rows).sort((a,b)=>a-b), count=keys.length, gap=Math.min(BW*1.35,H*.7/count);
     keys.forEach((key,ri)=>{
       const dir=(ri+k)%2?-1:1, unfurl=eio(prog(t,L.s-.35+ri*.1,.7)), gone=eio(out);
       const y0=H*.5+(ri-(count-1)/2)*gap, th=Math.min(BW,gap*.82), sc=th/BW;
@@ -55,7 +56,8 @@ HOOKS.stage=(c,t,pal)=>{
       c.fillStyle='rgba(0,0,0,.25)'; c.beginPath(); for(let x=from;x<=to;x+=20) c.lineTo(x,y0+curve(x,t,ri,k)-th*.5+34*U); for(let x=to;x>=from;x-=20) c.lineTo(x,y0+curve(x,t,ri,k)+th*.5+34*U); c.fill();
       band(c,y0,th,t,ri,k,from,to,silk,1);
       rows[key].forEach(q=>{
-        const w=q.w, p=prog(t,w.s,.35), h=hold(w,t), letters=GR(w.w);
+        const w=q.w, h=hold(w,t), letters=GR(w.w), on=live(w,t), wx=W/2+q.x, wy=y0+curve(wx,t,ri,k);
+        if(!out){ impact(c,wx,wy,q.wd*.55,w,t,'#ffffff'); if(on>0) glow(c,wx,wy,q.wd*.8+90*U,'255,255,255',.3*on); }
         mc.font=`800 ${lay.size}px ${FONT}`;
         let done=0;
         letters.forEach((ch,i)=>{
@@ -64,10 +66,11 @@ HOOKS.stage=(c,t,pal)=>{
           const lp=prog(t,w.s+i*Math.min(.05,(w.e-w.s)/letters.length),.3);
           const y=y0+curve(x,t,ri,k), ang=Math.atan((curve(x+10,t,ri,k)-curve(x-10,t,ri,k))/20);
           c.save(); c.translate(x,y); c.rotate(ang); c.scale(sc,sc);
-          const s=1+(lp>0?.5*Math.sin(Math.PI*lp):0)+.22*h; 
-          c.translate(0,-(lp>0?46*Math.sin(Math.PI*lp):0)*U+h*9*U*Math.sin(t*11-i*.8)); c.scale(s,s);
+          const s=1+(lp>0?1.3*Math.sin(Math.PI*lp):0)+.16*on+.14*h; 
+          c.translate(0,-(lp>0?110*Math.sin(Math.PI*lp):0)*U-on*18*U+h*9*U*Math.sin(t*11-i*.8)); c.scale(s,s);
           c.globalAlpha=lp>0?1:.25;
-          if(lp>0&&t<w.e){ c.shadowColor='#fff'; c.shadowBlur=26*U; }
+          if(lp>0&&t<w.e){ c.shadowColor='#fff'; c.shadowBlur=30*U; }
+          c.lineJoin='round'; c.lineWidth=9*U; c.strokeStyle='rgba(0,0,0,.35)'; c.font=`800 ${lay.size}px ${FONT}`; c.textAlign='center'; c.textBaseline='middle'; if(lp>0) c.strokeText(ch,0,0);
           txt(c,ch,0,0,lay.size,FONT,lp>0?'#ffffff':'#ffe9ee'); c.restore();
         });
         const age=t-w.s;
@@ -79,6 +82,5 @@ HOOKS.stage=(c,t,pal)=>{
   if(n>0){ const out=prog(t,LINES[n].s-.35,.6); if(out<1) draw(n-1,out); }
   draw(n,0);
   c.restore();
-  for(let i=44;i<60;i++) piece(i,true);
-};
+  };
 """)
