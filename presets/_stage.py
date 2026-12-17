@@ -26,6 +26,11 @@ const txt=(c,s,x,y,size,font,col,align='center',max)=>{c.font=`800 ${size}px ${f
 
 
 TEXT_OPTIONS = {
+    "layout": ("Word layout", ["centered", "left", "right", "stairs", "arc", "zigzag", "scattered"]),
+    "position": ("Lyric position", ["high", "middle", "low"]),
+    "colour": ("Word colour", ["classic", "gold", "sky", "rose", "mint", "rainbow"]),
+    "font": ("Font", ["style", "serif", "script", "heavy", "mono", "rounded"]),
+    "camera": ("Camera", ["still", "slow-zoom", "sway", "drift", "pulse"]),
     "entrance": ("Word entrance", ["drop", "flip", "spin", "stretch", "gather", "pop"]),
     "held": ("Held word effect", ["wave", "shake", "bulge", "echo"]),
     "caps": ("Letter case", ["as-written", "all-caps"]),
@@ -42,7 +47,7 @@ def preset(name, code, category, order, options, js, hues=(0.0, 1.0)):
         "options": {k: {"label": label, "choices": choices} for k, (label, choices) in {**options, **TEXT_OPTIONS}.items()},
         "palette_fn": pal, "keep_colors": True, "size": 1.0,
         "arr": lambda r: ["fade"], "paths": ["straight"], "bgs": ["solid-gradient"],
-        "js": JS + js,
+        "js": JS + js + "\nconst inner=HOOKS.stage; HOOKS.stage=(c,t,pal,si)=>{ camera(c,t); inner(c,t,pal,si); };",
     }
 
 # Helpers for song-driven styles: line timing, wrapped word layout, held/pop progress, soft glows.
@@ -78,7 +83,8 @@ const gapAt=t=>{const g=GAPS.find(g=>t>=g.s&&t<g.e); return g?{...g,p:clamp((t-g
 const entranceOf=w=>ENTR.includes(D.opt.entrance)?D.opt.entrance:ENTR[Math.floor(R(w.li*3.7+2)*ENTR.length)];
 const heldOf=w=>HELD.includes(D.opt.held)?D.opt.held:HELD[Math.floor(R(w.i*5.3+4)*HELD.length)];
 const capsOf=w=>D.opt.caps==='all-caps'||(D.opt.caps!=='as-written'&&R(w.li*2.9+8)<.35);
-function fxText(c,w,t,size,font,col,edge){
+function fxText(c,w,t,size,font,col,edge,plain){
+  if(!plain&&t>=w.s) col=tintOf(w,col);
   const g=gapAt(t), fade=g?1-.8*g.k:1;
   c.font=`800 ${size}px ${font}`;
   const text=capsOf(w)?w.w.toUpperCase():w.w, k=Math.min(1,c.measureText(w.w).width/c.measureText(text).width);
@@ -130,6 +136,40 @@ function gapPath(t,g,cx,cy,tx,ty){
   return pts;
 }
 function stroke(c,pts,width,col){ if(pts.length<2) return; c.strokeStyle=col; c.lineWidth=width; c.lineCap='round'; c.lineJoin='round'; c.beginPath(); c.moveTo(...pts[0]); pts.forEach(q=>c.lineTo(...q)); c.stroke(); }
+const choose=(key,list,i)=>list.includes(D.opt[key])?D.opt[key]:list[Math.floor(R(i*11.7+3)*list.length)];
+const FONTS={serif:"Georgia,'DejaVu Serif',serif",script:"'Segoe Script','Dancing Script','Comic Sans MS',cursive",heavy:"Impact,'Arial Black','DejaVu Sans Condensed',sans-serif",
+  mono:"'DejaVu Sans Mono','Courier New',monospace",rounded:"'Trebuchet MS',Verdana,sans-serif"};
+const fontOf=def=>{const f=choose('font',['style',...Object.keys(FONTS)],21); return f==='style'?def:FONTS[f];};
+const POSY={high:-.14,middle:0,low:.13}[choose('position',['high','middle','low'],22)];
+const LAYOUT=choose('layout',['centered','left','right','stairs','arc','zigzag','scattered'],23);
+const TINT=choose('colour',['classic','gold','sky','rose','mint','rainbow'],24);
+const tintOf=(w,col)=>TINT==='classic'?col:TINT==='rainbow'?`hsl(${(w.i*47+D.seed)%360},95%,76%)`:{gold:'#ffd768',sky:'#9fdcff',rose:'#ffa9c4',mint:'#a6ffd2'}[TINT];
+function arrange(lay){
+  const rows={}; lay.words.forEach(q=>(rows[q.y]=rows[q.y]||[]).push(q));
+  Object.values(rows).forEach((row,ri)=>{
+    const left=Math.min(...row.map(q=>q.x-q.wd/2)), right=Math.max(...row.map(q=>q.x+q.wd/2));
+    row.forEach((q,i)=>{
+      if(LAYOUT==='left') q.x+=-W*.43-left;
+      else if(LAYOUT==='right') q.x+=W*.43-right;
+      else if(LAYOUT==='stairs') q.y+=(i-(row.length-1)/2)*lay.size*.34;
+      else if(LAYOUT==='arc') q.y+=(q.x/(W*.42))**2*lay.size*1.1-lay.size*.35;
+      else if(LAYOUT==='zigzag') q.y+=(i%2?1:-1)*lay.size*.24;
+      else if(LAYOUT==='scattered'){ q.x+=(R(q.w.i+31)-.5)*Math.max(0,W*.84-(right-left))*.8; q.y+=(R(q.w.i+32)-.5)*lay.size*.5; }
+    });
+    if(LAYOUT==='stairs'||LAYOUT==='arc'||LAYOUT==='zigzag') row.forEach(q=>q.y+=(ri-(Object.keys(rows).length-1)/2)*lay.size*.3);
+  });
+  return lay;
+}
+const CAMERA=choose('camera',['still','slow-zoom','sway','drift','pulse'],25);
+function camera(c,t){
+  if(CAMERA==='still') return;
+  let z=1.07, x=0, y=0, a=0;
+  if(CAMERA==='slow-zoom') z=1.07+.05*Math.sin(t*.35);
+  else if(CAMERA==='sway') a=.022*Math.sin(t*.55);
+  else if(CAMERA==='drift'){ x=26*U*Math.sin(t*.4); y=20*U*Math.cos(t*.31); }
+  else z=1.04+.035*beatAt(t);
+  c.translate(W/2+x,H/2+y); c.rotate(a); c.scale(z,z); c.translate(-W/2,-H/2);
+}
 const dim=(c,a)=>{c.fillStyle=`rgba(0,0,0,${a})`; c.fillRect(0,0,W,H);};
 const live=(w,t)=>prog(t,w.s,.08)*(1-prog(t,w.e,.18));
 const punch=(w,t,from)=>{const p=prog(t,w.s,.3); return (p<1?from+(1-from)*eBack(p):1)+.16*live(w,t)+.34*hold(w,t);};

@@ -4,12 +4,15 @@ PRESET = preset("candlelight", "candlelight", "romantic", 540, {
     "wax": ("Candle wax", ["ivory", "rose", "burgundy", "lavender"]),
     "room": ("Room", ["warm-dark", "plum", "midnight"]),
     "arrangement": ("Candles", ["row", "cluster", "two-sides"]),
+    "light": ("Light source", ["pillars", "tapers", "floating", "lanterns"]),
+    "backdrop": ("Backdrop", ["plain", "window-moon", "curtains", "stars", "fairy-lights"]),
 }, FLOW + r"""
 const wax={ivory:['#efe0bd','#a8946c'],rose:['#e8a0a8','#93515f'],burgundy:['#8e2f3f','#4c1420'],lavender:['#b9a4d9','#67548c']}[opt('wax',['ivory','rose','burgundy','lavender'],1)];
 const room={'warm-dark':['#0d0604','#2a1208'],plum:['#0e0412','#2c0f34'],midnight:['#030512','#101a3a']}[opt('room',['warm-dark','plum','midnight'],2)];
 const arr=opt('arrangement',['row','cluster','two-sides'],3);
-const FONT="Georgia,'Palatino Linotype','DejaVu Serif',serif";
-const LAY=LINES.map(L=>layout(L,(TALL?170:150)*U,FONT,W*.82,TALL?5:3));
+const FONT=fontOf("Georgia,'Palatino Linotype','DejaVu Serif',serif");
+const KIND=choose('light',['pillars','tapers','floating','lanterns'],26), BACK=choose('backdrop',['plain','window-moon','curtains','stars','fairy-lights'],27);
+const LAY=LINES.map(L=>arrange(layout(L,(TALL?170:150)*U,FONT,W*.82,TALL?5:3)));
 const NC=TALL?9:13;
 const CAN=[...Array(NC)].map((_,i)=>{
   const f=i/(NC-1);
@@ -27,11 +30,19 @@ function flame(c,x,y,s,t,i){
 HOOKS.stage=(c,t,pal)=>{
   grad(c,room[0],room[1]);
   const b=beatAt(t), n=lineAt(t);
+  if(BACK==='window-moon'){ const wx=W*.5, wy=H*.3, ww=W*.64, wh=H*.4; c.fillStyle='rgba(60,90,160,.28)'; box(c,wx-ww/2,wy-wh/2,ww,wh,ww/2); c.fill(); glow(c,wx+ww*.2,wy-wh*.2,200*U,'220,230,255',.45); c.strokeStyle='rgba(0,0,0,.6)'; c.lineWidth=18*U; c.stroke(); c.beginPath(); c.moveTo(wx,wy-wh/2); c.lineTo(wx,wy+wh/2); c.moveTo(wx-ww/2,wy); c.lineTo(wx+ww/2,wy); c.stroke(); }
+  else if(BACK==='curtains'){ for(const s of [0,1]) for(let i=0;i<5;i++){ const x=s?W-i*W*.05:i*W*.05, sw=Math.sin(t*.8+i)*18*U; c.strokeStyle=i%2?'rgba(120,20,40,.55)':'rgba(70,10,28,.7)'; c.lineWidth=W*.055; c.beginPath(); c.moveTo(x,-20); c.quadraticCurveTo(x+sw,H*.5,x-sw,H+20); c.stroke(); } }
+  else if(BACK==='stars'){ for(let i=0;i<90;i++) glow(c,R(i+200)*W,R(i+201)*H*.7,(5+9*R(i+202))*U,'255,250,230',.4+.5*Math.sin(t*2+i)**2); }
+  else if(BACK==='fairy-lights'){ for(let l=0;l<3;l++){ const y0=H*(.06+.07*l), f=x=>y0+Math.sin(x/W*Math.PI*(2+l))*50*U+Math.sin(t+l)*8*U; c.strokeStyle='rgba(0,0,0,.6)'; c.lineWidth=3*U; c.beginPath(); for(let x=0;x<=W;x+=20) c.lineTo(x,f(x)); c.stroke(); for(let x=30*U;x<W;x+=90*U) glow(c,x,f(x)+14*U,28*U,['255,200,120','255,140,160','150,210,255'][Math.floor(x/(90*U))%3],.6+.4*Math.sin(t*3+x)); } }
+  if(KIND==='floating'){ c.fillStyle='rgba(10,30,60,.55)'; c.fillRect(0,H*.74,W,H*.26); c.strokeStyle='rgba(255,190,110,.22)'; c.lineWidth=3*U; for(let i=0;i<22;i++){ const y=H*.75+i*H*.012; c.beginPath(); for(let x=0;x<=W;x+=30) c.lineTo(x,y+Math.sin(x*.02+t*2+i)*5*U); c.stroke(); } }
   for(let i=0;i<14;i++){ const x=mod(R(i+40)*W+t*(R(i)-.5)*34*U,W), y=mod(R(i+41)*H-t*(12+25*R(i+1))*U,H); glow(c,x,y,(20+60*R(i+2))*U*1,'255,170,80',.07); }
   c.save(); c.translate(W/2,H/2); const z=1.01+.008*Math.sin(t*.45); c.scale(z,z); c.translate(-W/2,-H/2);
   glow(c,W/2,H*.9,H*.75,'255,140,50',.2+.05*Math.sin(t*8)+.06*b);
   CAN.forEach((k,i)=>{
+    if(KIND==='floating'){ const x=k.x+Math.sin(t*.5+i)*30*U, y=H*(.77+.18*R(i+210))+Math.sin(t*1.6+i*2)*9*U; glow(c,x,y,110*U,'255,160,60',.3); c.fillStyle=wax[1]; c.beginPath(); c.ellipse(x,y+14*U,52*U,20*U,0,0,TAU); c.fill(); c.fillStyle=wax[0]; c.beginPath(); c.ellipse(x,y,48*U,17*U,0,0,TAU); c.fill(); flame(c,x,y-4*U,28*U,t,i); return; }
+    if(KIND==='lanterns'){ const u=mod(t*(.025+.02*R(i))+R(i+211),1), x=k.x+Math.sin(t*.7+i)*40*U, y=H*1.1-u*H*1.25, s=(48+40*R(i+212))*U; glow(c,x,y,s*3,'255,150,60',.35); c.fillStyle=wax[0]; c.globalAlpha=.85; c.beginPath(); c.moveTo(x-s*.55,y-s*.8); c.quadraticCurveTo(x,y-s*1.25,x+s*.55,y-s*.8); c.lineTo(x+s*.38,y+s*.6); c.lineTo(x-s*.38,y+s*.6); c.fill(); c.globalAlpha=1; flame(c,x,y+s*.55,s*.3,t,i); return; }
     const top=k.base-k.h;
+    if(KIND==='tapers'){ const tw=k.w*.34; c.fillStyle=wax[0]; box(c,k.x-tw/2,top,tw,k.h,8*U); c.fill(); c.fillStyle='#b8913f'; c.fillRect(k.x-tw*.9,top+k.h*.72,tw*1.8,20*U); c.fillRect(k.x-tw*.3,top+k.h*.72,tw*.6,H); c.strokeStyle='#21140c'; c.lineWidth=4*U; c.beginPath(); c.moveTo(k.x,top); c.lineTo(k.x,top-14*U); c.stroke(); flame(c,k.x,top-10*U,30*U,t,i); return; }
     const g=c.createLinearGradient(k.x-k.w/2,0,k.x+k.w/2,0); g.addColorStop(0,wax[1]); g.addColorStop(.45,wax[0]); g.addColorStop(1,wax[1]);
     c.fillStyle=g; box(c,k.x-k.w/2,top,k.w,H-top+40,12*U); c.fill();
     c.fillStyle=wax[0]; c.beginPath(); c.ellipse(k.x,top,k.w/2,k.w*.16,0,0,TAU); c.fill();
@@ -43,7 +54,7 @@ HOOKS.stage=(c,t,pal)=>{
   const draw=(k,out)=>{
     const lay=LAY[k];
     lay.words.forEach(q=>{
-      const w=q.w, h=hold(w,t), x=W/2+q.x, y=H*(TALL?.38:.34)+q.y;
+      const w=q.w, h=hold(w,t), x=W/2+q.x, y=H*((TALL?.4:.38)+POSY)+q.y;
       const can=CAN[Math.floor(R(w.i+60)*NC)], fx=can.x, fy=can.base-can.h-30*U;
       const q0=prog(t,w.s-.45,.45);
       if(q0>0&&q0<1&&!out){ for(let j=0;j<9;j++){ const e=eio(clamp(q0-j*.035)); const px=fx+(x-fx)*e+Math.sin(e*9+w.i+j)*50*U*(1-e), py=fy+(y-fy)*e-Math.sin(Math.PI*e)*120*U; glow(c,px,py,(30-j*2.6)*U,'255,190,90',.9-j*.09); } }
