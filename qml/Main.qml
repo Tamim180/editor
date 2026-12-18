@@ -23,6 +23,7 @@ ApplicationWindow {
     property string lrcPath: ""
     property string audioPath: ""
     property string lyricsPath: ""
+    property string youtubeLrcPath: ""
     property string lastLog: ""
     property bool showLog: false
     property string finishedPath: ""
@@ -363,6 +364,19 @@ ApplicationWindow {
                                     TextField { id: youtubeSongTitle; Layout.fillWidth: true; placeholderText: "Song title for LRCLIB"; palette.text: root.text; palette.placeholderText: "#696985"; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                     TextField { id: youtubeArtist; Layout.fillWidth: true; placeholderText: "Artist"; palette.text: root.text; palette.placeholderText: "#696985"; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                 }
+                                RowLayout { Layout.fillWidth: true; spacing: 9
+                                    TextField { id: youtubeLrcField; Layout.fillWidth: true; readOnly: true; placeholderText: "Optional: your own .lrc or .txt lyrics, used when LRCLIB has none"; text: root.youtubeLrcPath; color: root.text; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
+                                    Button {
+                                        text: "Lyrics…"; onClicked: backend.chooseYoutubeLrc()
+                                        background: Rectangle { radius: 9; color: "#1c3038"; border.color: "#31535e" }
+                                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 11 }
+                                    }
+                                    Button {
+                                        text: "Clear"; visible: root.youtubeLrcPath !== ""; onClicked: root.youtubeLrcPath = ""
+                                        background: Rectangle { radius: 9; color: "#1c3038"; border.color: "#31535e" }
+                                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 11 }
+                                    }
+                                }
                             }
                             Text { text: root.sourceIndex === 3 ? "YouTube uses LRCLIB line lyrics, aligns them to the downloaded audio, and displays lyrics in Roman letters." : (root.sourceIndex === 2 ? "Known lyrics are aligned to this audio and displayed in Roman letters." : "Automatic song lookup tries word-timed sources, then aligns LRCLIB lyrics when needed. Indic lyrics are displayed in Roman letters."); color: "#8886a5"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                         }
@@ -617,7 +631,7 @@ ApplicationWindow {
                                             songTitle: songTitle.text, artist: artist.text,
                                             lrcPath: root.lrcPath, audioPath: root.audioPath,
                                             lyricsPath: root.lyricsPath, youtubeUrl: youtubeUrl.text,
-                                            youtubeSongTitle: youtubeSongTitle.text, youtubeArtist: youtubeArtist.text,
+                                            youtubeSongTitle: youtubeSongTitle.text, youtubeArtist: youtubeArtist.text, youtubeLrcPath: root.youtubeLrcPath,
                                             projectName: projectName.text, seed: seedField.text,
                                             styleMode: ["random", "edit", "template", "preset"][styleMode.currentIndex],
                                             editStyle: editStyle.currentText, template: templateStyle.currentText,

@@ -113,17 +113,20 @@ class RenderWorker(QObject):
                     if not audio_path:
                         raise RuntimeError("Could not download audio from that video.")
                     base_title = base_title or app.safe_name(video_title or "youtube_song")
-                    found = fetcher.fetch_lrclib_lyrics(
-                        c.get("youtubeSongTitle", "").strip(), c.get("youtubeArtist", "").strip(),
-                        progress_callback=self.report_progress)
                     lyrics_language = None
+                    own_path = c.get("youtubeLrcPath", "").strip()
+                    found = None
+                    if not own_path:
+                        found = fetcher.fetch_lrclib_lyrics(
+                            c.get("youtubeSongTitle", "").strip(), c.get("youtubeArtist", "").strip(),
+                            progress_callback=self.report_progress)
                     if found:
                         lyrics_text, lyrics_language = found
                     else:
-                        own = Path(c.get("youtubeLrcPath", "")).expanduser()
-                        if not c.get("youtubeLrcPath") or not own.is_file():
+                        own = Path(own_path).expanduser()
+                        if not own_path or not own.is_file():
                             raise RuntimeError("LRCLIB has no lyrics for that title and artist. "
-                                               "Choose a .lrc or .txt lyrics file (youtubeLrcPath) to align instead.")
+                                               "Choose your own .lrc or .txt lyrics file under the YouTube link and run again.")
                         lyrics_text = audio_sources.strip_timestamps(own.read_text(encoding="utf-8", errors="replace"))
                         if not lyrics_text.strip():
                             raise ValueError("The chosen lyrics file has no lyric lines.")
@@ -335,6 +338,13 @@ class GuiBridge(QObject):
             self.logMessage.emit("AUDIO_PATH:" + path)
 
     @Slot()
+    def chooseYoutubeLrc(self):
+        path, _ = QFileDialog.getOpenFileName(None, "Choose lyrics for the YouTube audio", str(Path.home()),
+                                             "Lyrics files (*.lrc *.txt);;All files (*)")
+        if path:
+            self.logMessage.emit("YT_LRC_PATH:" + path)
+
+    @Slot()
     def chooseLyrics(self):
         path, _ = QFileDialog.getOpenFileName(None, "Choose plain text lyrics", str(Path.home()),
                                              "Text files (*.txt);;All files (*)")
@@ -379,6 +389,8 @@ class GuiBridge(QObject):
             self.root_window.setProperty("lrcPath", message[9:])
         elif message.startswith("AUDIO_PATH:"):
             self.root_window.setProperty("audioPath", message[11:])
+        elif message.startswith("YT_LRC_PATH:"):
+            self.root_window.setProperty("youtubeLrcPath", message[12:])
         elif message.startswith("LYRICS_PATH:"):
             self.root_window.setProperty("lyricsPath", message[12:])
         else:
@@ -421,9 +433,10 @@ class GuiBridge(QObject):
             return
         if config.get("source") == "youtube" and (
                 not config.get("youtubeUrl", "").strip()
-                or not config.get("youtubeSongTitle", "").strip()
-                or not config.get("youtubeArtist", "").strip()):
-            self._show_failure("Enter the YouTube link, song title, and artist.")
+                or (not config.get("youtubeLrcPath", "").strip()
+                    and (not config.get("youtubeSongTitle", "").strip()
+                         or not config.get("youtubeArtist", "").strip()))):
+            self._show_failure("Enter the YouTube link plus song title and artist, or choose your own lyrics file.")
             return
         self._busy = True
         self.clearLog()
