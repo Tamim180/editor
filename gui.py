@@ -116,9 +116,17 @@ class RenderWorker(QObject):
                     found = fetcher.fetch_lrclib_lyrics(
                         c.get("youtubeSongTitle", "").strip(), c.get("youtubeArtist", "").strip(),
                         progress_callback=self.report_progress)
-                    if not found:
-                        raise RuntimeError("LRCLIB has no line-by-line lyrics for that title and artist.")
-                    lyrics_text, lyrics_language = found
+                    lyrics_language = None
+                    if found:
+                        lyrics_text, lyrics_language = found
+                    else:
+                        own = Path(c.get("youtubeLrcPath", "")).expanduser()
+                        if not c.get("youtubeLrcPath") or not own.is_file():
+                            raise RuntimeError("LRCLIB has no lyrics for that title and artist. "
+                                               "Choose a .lrc or .txt lyrics file (youtubeLrcPath) to align instead.")
+                        lyrics_text = audio_sources.strip_timestamps(own.read_text(encoding="utf-8", errors="replace"))
+                        if not lyrics_text.strip():
+                            raise ValueError("The chosen lyrics file has no lyric lines.")
                     generated = audio_sources.align_audio(audio_path, work, lyrics_text=lyrics_text,
                                                           language=lyrics_language, vocals=True,
                                                           progress_callback=self.report_progress)

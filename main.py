@@ -189,11 +189,22 @@ def get_lyrics_interactive():
         song_title = ask("Song title", default=yt_title or "")
         artist = ask("Artist")
         found = fetcher.fetch_lrclib_lyrics(song_title, artist)
-        if not found:
-            print("  Couldn't find line-by-line lyrics on LRCLIB for that song/artist.")
-            sys.exit(1)
-        lyrics_text, language = found
-        print(f"  Found LRCLIB lyrics ({len(lyrics_text.splitlines())} lines).")
+        if found:
+            lyrics_text, language = found
+            print(f"  Found LRCLIB lyrics ({len(lyrics_text.splitlines())} lines).")
+        else:
+            print("  Couldn't find lyrics on LRCLIB for that song/artist.")
+            while True:
+                own = clean_path(ask("Path to a .lrc (or .txt) lyrics file to align to this audio"))
+                if os.path.isfile(own):
+                    break
+                print(f"  ! File not found: {own}")
+            with open(own, encoding="utf-8", errors="replace") as f:
+                lyrics_text = audio_sources.strip_timestamps(f.read())
+            if not lyrics_text.strip():
+                print("  ! That file has no lyric lines.")
+                sys.exit(1)
+            print(f"  Using your lyrics file ({len(lyrics_text.splitlines())} lines); Whisper will align it to the audio.")
     else:
         while True:
             how = ask_choice(
