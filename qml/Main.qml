@@ -1006,26 +1006,28 @@ ApplicationWindow {
                 }
 
                 RowLayout {
+                    id: editorBody
                     visible: editorPage.ready && editorPage.info.editable
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 14
+                    spacing: 16
 
                     ColumnLayout {
-                        Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.preferredWidth: 3
-                        spacing: 8
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: Math.round((editorPage.width - 16) * 0.5)
+                        Layout.maximumWidth: Math.round((editorPage.width - 16) * 0.5)
+                        spacing: 10
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 12
+                            radius: 14
                             color: "#05050c"
                             border.color: root.border
                             clip: true
                             Image {
                                 anchors.fill: parent
-                                anchors.margins: 4
+                                anchors.margins: 6
                                 source: editorPage.previewSource
                                 fillMode: Image.PreserveAspectFit
                                 cache: false
@@ -1036,7 +1038,7 @@ ApplicationWindow {
                                 visible: editorPage.previewSource === ""
                                 text: editorPage.notice !== "" ? editorPage.notice : "Loading preview…"
                                 color: root.muted
-                                font.pixelSize: 11
+                                font.pixelSize: 14
                                 wrapMode: Text.WordWrap
                                 width: parent.width - 40
                                 horizontalAlignment: Text.AlignHCenter
@@ -1047,12 +1049,13 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: editorPage.notice
                             color: "#ff8aac"
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             wrapMode: Text.WordWrap
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            Text { text: "Moment"; color: root.muted; font.pixelSize: 10 }
+                            spacing: 10
+                            Text { text: "Moment"; color: root.muted; font.pixelSize: 13 }
                             Slider {
                                 Layout.fillWidth: true
                                 from: 0
@@ -1061,7 +1064,7 @@ ApplicationWindow {
                                 onMoved: { editorPage.previewTime = value; previewTimer.restart() }
                             }
                             Text {
-                                color: root.muted; font.pixelSize: 10
+                                color: root.text; font.pixelSize: 13
                                 text: Math.floor(editorPage.previewTime / 60) + ":" + ("0" + Math.floor(editorPage.previewTime % 60)).slice(-2)
                             }
                         }
@@ -1069,35 +1072,45 @@ ApplicationWindow {
 
                     ColumnLayout {
                         Layout.fillHeight: true
-                        Layout.preferredWidth: 2
-                        Layout.minimumWidth: 300
-                        spacing: 8
-                        RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 320
+                        spacing: 10
+                        Rectangle {
                             Layout.fillWidth: true
-                            spacing: 8
-                            Text { text: "SEED"; color: root.muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1 }
-                            TextField {
-                                Layout.fillWidth: true
-                                text: editorPage.seedText
-                                palette.text: root.text
-                                background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border }
-                                onTextEdited: { editorPage.seedText = text; previewTimer.restart() }
-                            }
-                            Button {
-                                text: "NEW SEED"
-                                onClicked: { editorPage.seedText = String(Math.floor(Math.random() * 999999) + 1); editorPage.values = ({}); previewTimer.restart() }
-                                background: Rectangle { radius: 8; color: "#282442"; border.color: "#4b3972" }
-                                contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            implicitHeight: 54
+                            radius: 12
+                            color: "#141426"
+                            border.color: root.border
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 14
+                                anchors.rightMargin: 10
+                                spacing: 10
+                                Text { text: "SEED"; color: root.muted; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.2 }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    text: editorPage.seedText
+                                    font.pixelSize: 15
+                                    palette.text: root.text
+                                    background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border }
+                                    onTextEdited: { editorPage.seedText = text; previewTimer.restart() }
+                                }
+                                Button {
+                                    text: "NEW SEED"
+                                    onClicked: { editorPage.seedText = String(Math.floor(Math.random() * 999999) + 1); editorPage.values = ({}); previewTimer.restart() }
+                                    background: Rectangle { radius: 9; color: "#282442"; border.color: "#4b3972" }
+                                    contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 12; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
+                                }
                             }
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            Text { Layout.fillWidth: true; text: "Pick a value to lock it. Auto follows the seed."; color: root.muted; font.pixelSize: 9; wrapMode: Text.WordWrap }
+                            Text { Layout.fillWidth: true; text: "Click a choice to lock it. Auto follows the seed."; color: root.muted; font.pixelSize: 12; wrapMode: Text.WordWrap }
                             Button {
                                 text: "ALL AUTO"
                                 onClicked: editorPage.clearAll()
-                                background: Rectangle { radius: 8; color: "#20243a"; border.color: root.border }
-                                contentItem: Text { text: parent.text; color: root.muted; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                background: Rectangle { radius: 9; color: "#20243a"; border.color: root.border }
+                                contentItem: Text { text: parent.text; color: root.muted; font.pixelSize: 12; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 8; rightPadding: 8 }
                             }
                         }
                         ScrollView {
@@ -1105,47 +1118,72 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
+                            contentWidth: availableWidth
                             ScrollBar.vertical.policy: ScrollBar.AsNeeded
                             ColumnLayout {
-                                width: optionScroll.availableWidth - 8
-                                spacing: 6
+                                width: optionScroll.availableWidth - 12
+                                spacing: 8
                                 Repeater {
                                     model: editorPage.groups()
                                     delegate: ColumnLayout {
                                         Layout.fillWidth: true
-                                        spacing: 6
-                                        Text { text: modelData.toUpperCase(); color: root.amber; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.4; Layout.topMargin: 8 }
+                                        spacing: 8
+                                        Text { text: modelData.toUpperCase(); color: root.amber; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1.6; Layout.topMargin: 10 }
                                         Repeater {
                                             model: editorPage.fieldsIn(modelData)
-                                            delegate: RowLayout {
+                                            delegate: Rectangle {
+                                                id: optionCard
+                                                property var field: modelData
                                                 Layout.fillWidth: true
-                                                spacing: 8
+                                                implicitHeight: cardColumn.implicitHeight + 24
+                                                radius: 12
+                                                color: "#141426"
+                                                border.color: editorPage.values[field.key] === undefined ? root.border : "#31535e"
                                                 ColumnLayout {
-                                                    Layout.preferredWidth: 120
-                                                    spacing: 0
-                                                    Text { text: modelData.label; color: root.text; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
-                                                    Text {
-                                                        visible: editorPage.values[modelData.key] === undefined && editorPage.resolved[modelData.key] !== undefined
-                                                        text: "seed: " + editorPage.resolved[modelData.key]
-                                                        color: root.muted; font.pixelSize: 8
+                                                    id: cardColumn
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.top: parent.top
+                                                    anchors.margins: 12
+                                                    spacing: 9
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        Text { text: optionCard.field.label; color: root.text; font.pixelSize: 15; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                                                        Text {
+                                                            visible: editorPage.values[optionCard.field.key] === undefined && editorPage.resolved[optionCard.field.key] !== undefined
+                                                            text: "seed picked: " + editorPage.resolved[optionCard.field.key]
+                                                            color: root.cyan; font.pixelSize: 12
+                                                        }
                                                     }
-                                                }
-                                                ComboBox {
-                                                    id: valueBox
-                                                    Layout.fillWidth: true
-                                                    model: ["Auto"].concat(modelData.choices)
-                                                    currentIndex: {
-                                                        const v = editorPage.values[modelData.key]
-                                                        const i = v === undefined ? 0 : modelData.choices.indexOf(String(v)) + 1
-                                                        return i < 0 ? 0 : i
-                                                    }
-                                                    onActivated: function(index) { editorPage.setValue(modelData.key, index === 0 ? "" : modelData.choices[index - 1]) }
-                                                    contentItem: Text { leftPadding: 10; verticalAlignment: Text.AlignVCenter; text: valueBox.displayText; color: editorPage.values[modelData.key] === undefined ? root.muted : root.cyan; font.pixelSize: 11 }
-                                                    background: Rectangle { radius: 8; color: root.panelRaised; border.color: editorPage.values[modelData.key] === undefined ? root.border : "#31535e" }
-                                                    delegate: ItemDelegate {
-                                                        width: valueBox.width
-                                                        contentItem: Text { text: modelData; color: root.text; font.pixelSize: 11 }
-                                                        background: Rectangle { color: highlighted ? "#282644" : root.panelRaised }
+                                                    Flow {
+                                                        Layout.fillWidth: true
+                                                        spacing: 7
+                                                        Repeater {
+                                                            model: ["Auto"].concat(optionCard.field.choices)
+                                                            delegate: Rectangle {
+                                                                readonly property bool chosen: index === 0 ? editorPage.values[optionCard.field.key] === undefined : String(editorPage.values[optionCard.field.key]) === modelData
+                                                                width: chipText.implicitWidth + 26
+                                                                height: 34
+                                                                radius: 17
+                                                                color: chosen ? (index === 0 ? "#2a2f4a" : "#713ee8") : (chipArea.containsMouse ? "#25253d" : "#1b1b30")
+                                                                border.color: chosen ? (index === 0 ? "#5b6390" : "#b58bff") : "#2c2c47"
+                                                                Text {
+                                                                    id: chipText
+                                                                    anchors.centerIn: parent
+                                                                    text: modelData
+                                                                    color: parent.chosen ? "white" : root.muted
+                                                                    font.pixelSize: 13
+                                                                    font.bold: parent.chosen
+                                                                }
+                                                                MouseArea {
+                                                                    id: chipArea
+                                                                    anchors.fill: parent
+                                                                    hoverEnabled: true
+                                                                    cursorShape: Qt.PointingHandCursor
+                                                                    onClicked: editorPage.setValue(optionCard.field.key, index === 0 ? "" : modelData)
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1164,7 +1202,7 @@ ApplicationWindow {
                     Text {
                         Layout.fillWidth: true
                         color: backend.status === "Something needs attention" ? "#ff8aac" : root.muted
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         elide: Text.ElideRight
                         text: backend.busy ? backend.progressStage + (root.lastLog !== "" ? "  ·  " + root.lastLog : "") : (root.finishedPath !== "" ? "Saved: " + root.finishedPath : "A new version is saved next to the original, so you can compare.")
                     }
@@ -1193,7 +1231,8 @@ ApplicationWindow {
                                             editValues: editorPage.values, workers: workersSpin.value })
                         }
                         background: Rectangle { radius: 10; color: !editRender.enabled ? "#373344" : editRender.hovered ? "#8757f3" : "#713ee8"; border.color: editRender.enabled ? "#b58bff" : "#514c60" }
-                        contentItem: Text { text: editRender.text; color: "white"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 12; rightPadding: 12 }
+                        implicitHeight: 42
+                        contentItem: Text { text: editRender.text; color: "white"; font.pixelSize: 13; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 16; rightPadding: 16 }
                     }
                 }
             }
