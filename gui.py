@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import queue
 import re
 import shutil
 import sys
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 from PySide6.QtQml import QQmlApplicationEngine
 
 import audio_sources
+import editor
 import fetcher
 import library
 import lrc_parser
@@ -64,7 +66,14 @@ class RenderWorker(QObject):
         try:
             with contextlib.redirect_stdout(LogStream(self.log)), contextlib.redirect_stderr(LogStream(self.log)):
                 resume_path = self.config.get("resumeProject")
-                if resume_path:
+                edit_base = self.config.get("editBase")
+                if edit_base:
+                    self.report_progress("Preparing edited version", -1)
+                    project = editor.make_variant(edit_base, self.config.get("seed"),
+                                                  self.config.get("editValues") or {},
+                                                  self.config.get("workers", 1))
+                    app.save_project(project)
+                elif resume_path:
                     self.report_progress("Loading saved project for resume", -1)
                     project = app.load_project(str(Path(resume_path).expanduser()))
                     project["workers"] = int(self.config.get("workers", project.get("workers", 1)))
@@ -112,18 +121,7 @@ class RenderWorker(QObject):
             pick = None
 
         if style.get("edit") and c.get("fxMode") == "manual":
-            numeric_int = {"bn", "bg", "emph", "decor.n", "text.stroke", "text.weight"}
-            numeric_float = {"hue", "bs", "pen.w", "pen.glow", "decor.size", "decor.alpha",
-                             "text.skew", "text.spacing", "tempo", "cam.zoom", "cam.tilt", "cam.shake"}
-            overrides = {}
-            for key, value in (c.get("fxSelections") or {}).items():
-                if value in (None, "", "Random"):
-                    continue
-                if key in numeric_int:
-                    value = int(value)
-                elif key in numeric_float:
-                    value = float(value)
-                overrides[key] = value
+            overrides = editor.clean_fx(c.get("fxSelections") or {})
             style["fx_mode"] = "manual"
             style["fx_overrides"] = overrides
 
@@ -141,6 +139,70 @@ class RenderWorker(QObject):
         }
 
 
+class PreviewWorker(QObject):
+    """One long-lived thread that owns a headless Chromium and renders still frames on request."""
+    ready = Signal(int, str, "QVariant")
+    failed = Signal(int, str)
+
+    def __init__(self):
+        super().__init__()
+        self._queue = queue.Queue()
+        self._thread = None
+        self._dir = tempfile.mkdtemp(prefix="lrcvid_editor_")
+
+    def submit(self, rid, spec):
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(target=self._loop, daemon=True)
+            self._thread.start()
+        self._queue.put((rid, spec))
+
+    def close(self):
+        if self._thread and self._thread.is_alive():
+            self._queue.put(None)
+            self._thread.join(4)
+
+    def _loop(self):
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                page = key = size = None
+                while True:
+                    item = self._queue.get()
+                    if item is None:
+                        break
+                    while not self._queue.empty():       # only the newest request matters
+                        newer = self._queue.get()
+                        if newer is None:
+                            browser.close()
+                            return
+                        item = newer
+                    rid, spec = item
+                    try:
+                        html, w, h, _ = editor.preview_html(spec["path"], spec.get("seed"), spec.get("values") or {})
+                        if page is None or size != (w, h):
+                            if page:
+                                page.close()
+                            page = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
+                            size, key = (w, h), None
+                        if html != key:
+                            path = Path(self._dir) / "page.html"
+                            path.write_text(html, encoding="utf-8")
+                            page.goto(path.as_uri(), wait_until="load")
+                            page.evaluate("document.fonts.ready")
+                            key = html
+                        page.evaluate(f"window.__setTime({float(spec.get('time', 0))})")
+                        page.wait_for_timeout(60)
+                        out = Path(self._dir) / f"p{rid}.png"
+                        page.screenshot(path=str(out), animations="disabled")
+                        self.ready.emit(rid, str(out), page.evaluate("window.__res||{}"))
+                    except Exception as exc:
+                        self.failed.emit(rid, str(exc))
+                browser.close()
+        except Exception as exc:
+            self.failed.emit(0, f"Preview could not start: {exc}")
+
+
 class GuiBridge(QObject):
     statusChanged = Signal()
     busyChanged = Signal()
@@ -148,6 +210,9 @@ class GuiBridge(QObject):
     pauseChanged = Signal()
     templatesChanged = Signal()
     historyChanged = Signal()
+    editorLoaded = Signal("QVariant")
+    previewReady = Signal(int, str, "QVariant")
+    previewFailed = Signal(str)
     logChanged = Signal()
     logMessage = Signal(str)
     completed = Signal(str)
@@ -169,6 +234,10 @@ class GuiBridge(QObject):
         self.root_window = None
         self.logMessage.connect(self.appendLog)
         self.logMessage.connect(self.consumeLog)
+        self._preview_id = 0
+        self._preview = PreviewWorker()
+        self._preview.ready.connect(self._preview_done)
+        self._preview.failed.connect(self._preview_error)
 
     @Property(bool, notify=busyChanged)
     def busy(self):
@@ -219,6 +288,41 @@ class GuiBridge(QObject):
     @Property("QVariantList", notify=historyChanged)
     def librarySongs(self):
         return library.usable_songs()
+
+    @Slot(str)
+    def loadEditor(self, path):
+        try:
+            self.editorLoaded.emit(editor.describe(path))
+        except Exception as exc:
+            self.previewFailed.emit(f"Could not open that video for editing: {exc}")
+
+    @Slot()
+    def chooseEditorProject(self):
+        start = library.LIBRARY_DIR if os.path.isdir(library.LIBRARY_DIR) else app.PROJECTS_DIR
+        path, _ = QFileDialog.getOpenFileName(None, "Open a saved video project", start,
+                                             "LRCVID projects (*.json);;All files (*)")
+        if path:
+            self.loadEditor(path)
+
+    @Slot("QVariant")
+    def requestPreview(self, spec):
+        if hasattr(spec, "toVariant"):
+            spec = spec.toVariant()
+        self._preview_id += 1
+        self._preview.submit(self._preview_id, spec)
+
+    @Slot(int, str, "QVariant")
+    def _preview_done(self, rid, path, resolved):
+        if rid == self._preview_id:
+            self.previewReady.emit(rid, QUrl.fromLocalFile(path).toString(), resolved)
+
+    @Slot(int, str)
+    def _preview_error(self, rid, message):
+        if rid in (0, self._preview_id):
+            self.previewFailed.emit(message)
+
+    def shutdown(self):
+        self._preview.close()
 
     @Slot()
     def refreshHistory(self):
@@ -386,6 +490,9 @@ class GuiBridge(QObject):
         if not isinstance(config, dict):
             self._show_failure("Could not read the render settings from the window. Please try again.")
             return
+        if config.get("editBase") and not Path(config["editBase"]).is_file():
+            self._show_failure("That video's project file is missing, so it can't be edited.")
+            return
         if config.get("resumeProject"):
             if not Path(config["resumeProject"]).expanduser().is_file():
                 self._show_failure("Choose an existing saved project JSON to resume.")
@@ -488,6 +595,7 @@ def main():
     if not engine.rootObjects():
         return 1
     bridge.root_window = engine.rootObjects()[0]
+    app_qt.aboutToQuit.connect(bridge.shutdown)
     return app_qt.exec()
 
 

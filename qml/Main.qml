@@ -28,6 +28,7 @@ ApplicationWindow {
     property bool showLog: false
     property string finishedPath: ""
     property string previewPath: ""
+    property int tab: 0
     property bool fromHistory: false
     property int sourceIndex: 0
     property bool pageShown: false
@@ -38,7 +39,11 @@ ApplicationWindow {
         sourceBox.currentIndex = 4
         for (let i = 0; i < backend.librarySongs.length; ++i)
             if (backend.librarySongs[i].name === name) savedSongBox.currentIndex = i
-        historyDialog.close()
+        root.tab = 0
+    }
+
+    function openEditor(path) {
+        backend.loadEditor(path)
     }
 
     readonly property color panel: "#121222"
@@ -219,23 +224,44 @@ ApplicationWindow {
                 Text { text: "WORKSPACE"; color: root.muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 2; Layout.leftMargin: 7; Layout.topMargin: 6 }
                 Rectangle {
                     Layout.fillWidth: true; height: 46; radius: 13
-                    color: "#211b37"; border.color: "#4d3476"
+                    color: root.tab === 0 ? "#211b37" : (nav0.containsMouse ? "#1a1a2e" : "transparent")
+                    border.color: root.tab === 0 ? "#4d3476" : "transparent"
                     RowLayout { anchors.fill: parent; anchors.leftMargin: 12; spacing: 10
-                        Text { text: "✦"; color: root.violet; font.pixelSize: 17 }
-                        Text { text: "Create video"; color: root.text; font.pixelSize: 12; font.bold: true }
+                        Text { text: "✦"; color: root.violet; font.pixelSize: 16 }
+                        Text { text: "Create video"; color: root.tab === 0 ? root.text : root.muted; font.pixelSize: 12; font.bold: root.tab === 0 }
+                    }
+                    MouseArea {
+                        id: nav0
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: root.tab = 0
                     }
                 }
                 Rectangle {
                     Layout.fillWidth: true; height: 46; radius: 13
-                    color: historyHover.containsMouse ? "#1a1a2e" : "transparent"
+                    color: root.tab === 1 ? "#211b37" : (nav1.containsMouse ? "#1a1a2e" : "transparent")
+                    border.color: root.tab === 1 ? "#4d3476" : "transparent"
                     RowLayout { anchors.fill: parent; anchors.leftMargin: 12; spacing: 10
                         Text { text: "▧"; color: root.cyan; font.pixelSize: 16 }
-                        Text { text: "History"; color: root.muted; font.pixelSize: 12 }
+                        Text { text: "History"; color: root.tab === 1 ? root.text : root.muted; font.pixelSize: 12; font.bold: root.tab === 1 }
                     }
                     MouseArea {
-                        id: historyHover
+                        id: nav1
                         anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: historyDialog.open()
+                        onClicked: root.tab = 1
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true; height: 46; radius: 13
+                    color: root.tab === 2 ? "#211b37" : (nav2.containsMouse ? "#1a1a2e" : "transparent")
+                    border.color: root.tab === 2 ? "#4d3476" : "transparent"
+                    RowLayout { anchors.fill: parent; anchors.leftMargin: 12; spacing: 10
+                        Text { text: "✎"; color: root.amber; font.pixelSize: 16 }
+                        Text { text: "Editor"; color: root.tab === 2 ? root.text : root.muted; font.pixelSize: 12; font.bold: root.tab === 2 }
+                    }
+                    MouseArea {
+                        id: nav2
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: root.tab = 2
                     }
                 }
                 Rectangle {
@@ -263,6 +289,11 @@ ApplicationWindow {
                 }
             }
         }
+
+        StackLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        currentIndex: root.tab
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -741,6 +772,433 @@ ApplicationWindow {
                 }
             }
         }
+
+        ColumnLayout {
+            spacing: 12
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 3
+                ColumnLayout {
+                    spacing: 4
+                    Text { text: "History"; color: root.text; font.pixelSize: 25; font.bold: true }
+                    Text { text: "Every song and every video you have made. Edit one to change its look and render again."; color: root.muted; font.pixelSize: 12 }
+                }
+                Item { Layout.fillWidth: true }
+                Text { text: "02  /  HISTORY"; color: root.cyan; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.6 }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: backend.historySongs.length === 0
+                wrapMode: Text.WordWrap
+                color: root.muted
+                font.pixelSize: 12
+                text: "Nothing here yet. Every song you make a video for is saved with its lyrics, audio and renders, so a new edit never repeats the slow steps."
+            }
+            ListView {
+                id: historyList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 10
+                model: backend.historySongs
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Rectangle {
+                    width: historyList.width - 12
+                    height: songColumn.implicitHeight + 24
+                    radius: 12
+                    color: "#19192d"
+                    border.color: root.border
+                    ColumnLayout {
+                        id: songColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { Layout.fillWidth: true; text: modelData.label; color: root.text; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight }
+                                Text {
+                                    Layout.fillWidth: true
+                                    color: root.muted
+                                    font.pixelSize: 9
+                                    elide: Text.ElideRight
+                                    text: modelData.updated + (modelData.hasAudio ? "  ·  audio saved" : "") + (modelData.source !== "" ? "  ·  lyrics: " + modelData.source : "")
+                                }
+                            }
+                            Button {
+                                visible: modelData.hasLyrics
+                                text: "NEW EDIT"
+                                onClicked: root.useSavedSong(modelData.name)
+                                background: Rectangle { radius: 8; color: "#282442"; border.color: "#4b3972" }
+                                contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                            Button {
+                                text: "FOLDER"
+                                onClicked: backend.openFolder(modelData.folder)
+                                background: Rectangle { radius: 8; color: "#18333a"; border.color: "#31535e" }
+                                contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                            Button {
+                                enabled: !backend.busy
+                                text: "DELETE"
+                                onClicked: { deleteConfirm.target = modelData.name; deleteConfirm.label = modelData.label; deleteConfirm.open() }
+                                background: Rectangle { radius: 8; color: "#351e2a"; border.color: "#9b405f" }
+                                contentItem: Text { text: parent.text; color: "#ff8aac"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                        }
+                        Text {
+                            visible: modelData.renders.length === 0
+                            text: "No videos rendered from this song yet."
+                            color: root.muted
+                            font.pixelSize: 10
+                        }
+                        Repeater {
+                            model: modelData.renders
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                height: 40
+                                radius: 8
+                                color: "#141426"
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 8
+                                    spacing: 8
+                                    Text { Layout.fillWidth: true; color: root.text; font.pixelSize: 11; elide: Text.ElideRight; text: modelData.styleName + (modelData.seed !== "" ? "  ·  seed " + modelData.seed : "") }
+                                    Text { color: root.muted; font.pixelSize: 9; text: modelData.date + (modelData.size !== "" ? "  ·  " + modelData.size : "") + (modelData.exists ? "" : "  ·  not rendered") }
+                                    Button {
+                                        text: "EDIT"
+                                        onClicked: root.openEditor(modelData.project)
+                                        background: Rectangle { radius: 7; color: "#3a2a1c"; border.color: "#7a5a33" }
+                                        contentItem: Text { text: parent.text; color: root.amber; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    }
+                                    Button {
+                                        visible: modelData.exists
+                                        text: "WATCH"
+                                        onClicked: { root.previewPath = modelData.output; root.fromHistory = true; videoPreview.open() }
+                                        background: Rectangle { radius: 7; color: "#18333a"; border.color: "#31535e" }
+                                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    }
+                                    Button {
+                                        enabled: !backend.busy
+                                        text: modelData.exists ? "RE-RENDER" : "RENDER"
+                                        onClicked: {
+                                            root.finishedPath = ""
+                                            root.lastLog = ""
+                                            root.showLog = true
+                                                                            backend.start({ resumeProject: modelData.project, workers: workersSpin.value })
+                                        }
+                                        background: Rectangle { radius: 7; color: "#282442"; border.color: "#4b3972" }
+                                        contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Item {
+            id: editorPage
+            property var info: ({})
+            property var values: ({})
+            property var resolved: ({})
+            property string previewSource: ""
+            property real previewTime: 0
+            property string seedText: ""
+            property string notice: ""
+            readonly property bool ready: info.project !== undefined && info.project !== ""
+
+            function groups() {
+                const seen = [], out = []
+                const f = info.fields || []
+                for (let i = 0; i < f.length; ++i) {
+                    if (seen.indexOf(f[i].group) < 0) { seen.push(f[i].group); out.push(f[i].group) }
+                }
+                return out
+            }
+            function fieldsIn(group) {
+                const out = [], f = info.fields || []
+                for (let i = 0; i < f.length; ++i) if (f[i].group === group) out.push(f[i])
+                return out
+            }
+            function setValue(key, value) {
+                const next = Object.assign({}, values)
+                if (value === "") delete next[key]; else next[key] = value
+                values = next
+                previewTimer.restart()
+            }
+            function refreshPreview() {
+                if (!ready || !info.editable) return
+                backend.requestPreview({ path: info.project, seed: seedText, values: values, time: previewTime })
+            }
+            function clearAll() { values = ({}); previewTimer.restart() }
+
+            Timer { id: previewTimer; interval: 450; onTriggered: editorPage.refreshPreview() }
+
+            Connections {
+                target: backend
+                function onEditorLoaded(data) {
+                    editorPage.info = data
+                    editorPage.values = Object.assign({}, data.values)
+                    editorPage.resolved = ({})
+                    editorPage.seedText = data.seed
+                    editorPage.previewTime = data.time
+                    editorPage.previewSource = ""
+                    editorPage.notice = ""
+                    root.tab = 2
+                    editorPage.refreshPreview()
+                }
+                function onPreviewReady(id, source, resolved) {
+                    editorPage.previewSource = source
+                    editorPage.resolved = resolved
+                    editorPage.notice = ""
+                }
+                function onPreviewFailed(message) { editorPage.notice = message }
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 3
+                    ColumnLayout {
+                        spacing: 4
+                        Text { text: "Editor"; color: root.text; font.pixelSize: 25; font.bold: true }
+                        Text {
+                            text: editorPage.ready ? editorPage.info.song + "  ·  " + editorPage.info.styleName : "Change any choice of a finished video, preview it, and render a new version."
+                            color: root.muted; font.pixelSize: 12
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        text: "OPEN PROJECT FILE"
+                        onClicked: backend.chooseEditorProject()
+                        background: Rectangle { radius: 8; color: "#18333a"; border.color: "#31535e" }
+                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                    Text { text: "03  /  EDITOR"; color: root.cyan; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.6 }
+                }
+
+                Text {
+                    visible: !editorPage.ready
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: root.muted
+                    font.pixelSize: 12
+                    text: "Nothing open. Go to History and press EDIT on a video, or open a project file."
+                }
+                Text {
+                    visible: editorPage.ready && !editorPage.info.editable
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: root.amber
+                    font.pixelSize: 12
+                    text: "This video uses an old classic preset, which has no editable options."
+                }
+
+                RowLayout {
+                    visible: editorPage.ready && editorPage.info.editable
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 14
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 3
+                        spacing: 8
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 12
+                            color: "#05050c"
+                            border.color: root.border
+                            clip: true
+                            Image {
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                source: editorPage.previewSource
+                                fillMode: Image.PreserveAspectFit
+                                cache: false
+                                asynchronous: true
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: editorPage.previewSource === ""
+                                text: editorPage.notice !== "" ? editorPage.notice : "Loading preview…"
+                                color: root.muted
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                                width: parent.width - 40
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
+                        Text {
+                            visible: editorPage.notice !== "" && editorPage.previewSource !== ""
+                            Layout.fillWidth: true
+                            text: editorPage.notice
+                            color: "#ff8aac"
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "Moment"; color: root.muted; font.pixelSize: 10 }
+                            Slider {
+                                Layout.fillWidth: true
+                                from: 0
+                                to: editorPage.info.duration || 1
+                                value: editorPage.previewTime
+                                onMoved: { editorPage.previewTime = value; previewTimer.restart() }
+                            }
+                            Text {
+                                color: root.muted; font.pixelSize: 10
+                                text: Math.floor(editorPage.previewTime / 60) + ":" + ("0" + Math.floor(editorPage.previewTime % 60)).slice(-2)
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: 2
+                        Layout.minimumWidth: 300
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text { text: "SEED"; color: root.muted; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1 }
+                            TextField {
+                                Layout.fillWidth: true
+                                text: editorPage.seedText
+                                palette.text: root.text
+                                background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border }
+                                onTextEdited: { editorPage.seedText = text; previewTimer.restart() }
+                            }
+                            Button {
+                                text: "NEW SEED"
+                                onClicked: { editorPage.seedText = String(Math.floor(Math.random() * 999999) + 1); editorPage.values = ({}); previewTimer.restart() }
+                                background: Rectangle { radius: 8; color: "#282442"; border.color: "#4b3972" }
+                                contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { Layout.fillWidth: true; text: "Pick a value to lock it. Auto follows the seed."; color: root.muted; font.pixelSize: 9; wrapMode: Text.WordWrap }
+                            Button {
+                                text: "ALL AUTO"
+                                onClicked: editorPage.clearAll()
+                                background: Rectangle { radius: 8; color: "#20243a"; border.color: root.border }
+                                contentItem: Text { text: parent.text; color: root.muted; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                        }
+                        ScrollView {
+                            id: optionScroll
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                            ColumnLayout {
+                                width: optionScroll.availableWidth - 8
+                                spacing: 6
+                                Repeater {
+                                    model: editorPage.groups()
+                                    delegate: ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Text { text: modelData.toUpperCase(); color: root.amber; font.pixelSize: 9; font.bold: true; font.letterSpacing: 1.4; Layout.topMargin: 8 }
+                                        Repeater {
+                                            model: editorPage.fieldsIn(modelData)
+                                            delegate: RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 8
+                                                ColumnLayout {
+                                                    Layout.preferredWidth: 120
+                                                    spacing: 0
+                                                    Text { text: modelData.label; color: root.text; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                                                    Text {
+                                                        visible: editorPage.values[modelData.key] === undefined && editorPage.resolved[modelData.key] !== undefined
+                                                        text: "seed: " + editorPage.resolved[modelData.key]
+                                                        color: root.muted; font.pixelSize: 8
+                                                    }
+                                                }
+                                                ComboBox {
+                                                    id: valueBox
+                                                    Layout.fillWidth: true
+                                                    model: ["Auto"].concat(modelData.choices)
+                                                    currentIndex: {
+                                                        const v = editorPage.values[modelData.key]
+                                                        const i = v === undefined ? 0 : modelData.choices.indexOf(String(v)) + 1
+                                                        return i < 0 ? 0 : i
+                                                    }
+                                                    onActivated: function(index) { editorPage.setValue(modelData.key, index === 0 ? "" : modelData.choices[index - 1]) }
+                                                    contentItem: Text { leftPadding: 10; verticalAlignment: Text.AlignVCenter; text: valueBox.displayText; color: editorPage.values[modelData.key] === undefined ? root.muted : root.cyan; font.pixelSize: 11 }
+                                                    background: Rectangle { radius: 8; color: root.panelRaised; border.color: editorPage.values[modelData.key] === undefined ? root.border : "#31535e" }
+                                                    delegate: ItemDelegate {
+                                                        width: valueBox.width
+                                                        contentItem: Text { text: modelData; color: root.text; font.pixelSize: 11 }
+                                                        background: Rectangle { color: highlighted ? "#282644" : root.panelRaised }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    visible: editorPage.ready && editorPage.info.editable
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        Layout.fillWidth: true
+                        color: backend.status === "Something needs attention" ? "#ff8aac" : root.muted
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                        text: backend.busy ? backend.progressStage + (root.lastLog !== "" ? "  ·  " + root.lastLog : "") : (root.finishedPath !== "" ? "Saved: " + root.finishedPath : "A new version is saved next to the original, so you can compare.")
+                    }
+                    Button {
+                        visible: !backend.busy && root.finishedPath !== ""
+                        text: "WATCH"
+                        onClicked: { root.previewPath = root.finishedPath; root.fromHistory = true; videoPreview.open() }
+                        background: Rectangle { radius: 8; color: "#18333a"; border.color: "#31535e" }
+                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                    Button {
+                        visible: backend.busy
+                        text: "CANCEL"
+                        onClicked: backend.cancelWork()
+                        background: Rectangle { radius: 8; color: "#351e2a"; border.color: "#9b405f" }
+                        contentItem: Text { text: parent.text; color: "#ff8aac"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                    Button {
+                        id: editRender
+                        enabled: !backend.busy
+                        text: backend.busy ? "WORKING…" : "RENDER THIS VERSION  →"
+                        onClicked: {
+                            root.finishedPath = ""
+                            root.lastLog = ""
+                            backend.start({ editBase: editorPage.info.project, seed: editorPage.seedText,
+                                            editValues: editorPage.values, workers: workersSpin.value })
+                        }
+                        background: Rectangle { radius: 10; color: !editRender.enabled ? "#373344" : editRender.hovered ? "#8757f3" : "#713ee8"; border.color: editRender.enabled ? "#b58bff" : "#514c60" }
+                        contentItem: Text { text: editRender.text; color: "white"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; leftPadding: 12; rightPadding: 12 }
+                    }
+                }
+            }
+        }
+        }
     }
 
     Connections {
@@ -905,135 +1363,6 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignRight
                 Button { text: "Keep it"; onClicked: deleteConfirm.close() }
                 Button { text: "Delete"; onClicked: { backend.deleteSong(deleteConfirm.target); deleteConfirm.close() } }
-            }
-        }
-    }
-
-    Dialog {
-        id: historyDialog
-        modal: true
-        focus: true
-        x: (root.width - width) / 2
-        y: (root.height - height) / 2
-        width: Math.min(root.width - 36, 860)
-        height: Math.min(root.height - 36, 680)
-        title: "History"
-        standardButtons: Dialog.Close
-        onOpened: backend.refreshHistory()
-        background: Rectangle { radius: 16; color: "#10101d"; border.color: root.border }
-        contentItem: ColumnLayout {
-            spacing: 8
-            Text {
-                Layout.fillWidth: true
-                visible: backend.historySongs.length === 0
-                wrapMode: Text.WordWrap
-                color: root.muted
-                font.pixelSize: 12
-                text: "Nothing here yet. Every song you make a video for is saved with its lyrics, audio and renders, so a new edit never repeats the slow steps."
-            }
-            ListView {
-                id: historyList
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                spacing: 10
-                model: backend.historySongs
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                delegate: Rectangle {
-                    width: historyList.width - 12
-                    height: songColumn.implicitHeight + 24
-                    radius: 12
-                    color: "#19192d"
-                    border.color: root.border
-                    ColumnLayout {
-                        id: songColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 12
-                        spacing: 8
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-                                Text { Layout.fillWidth: true; text: modelData.label; color: root.text; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight }
-                                Text {
-                                    Layout.fillWidth: true
-                                    color: root.muted
-                                    font.pixelSize: 9
-                                    elide: Text.ElideRight
-                                    text: modelData.updated + (modelData.hasAudio ? "  ·  audio saved" : "") + (modelData.source !== "" ? "  ·  lyrics: " + modelData.source : "")
-                                }
-                            }
-                            Button {
-                                visible: modelData.hasLyrics
-                                text: "NEW EDIT"
-                                onClicked: root.useSavedSong(modelData.name)
-                                background: Rectangle { radius: 8; color: "#282442"; border.color: "#4b3972" }
-                                contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                            }
-                            Button {
-                                text: "FOLDER"
-                                onClicked: backend.openFolder(modelData.folder)
-                                background: Rectangle { radius: 8; color: "#18333a"; border.color: "#31535e" }
-                                contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                            }
-                            Button {
-                                enabled: !backend.busy
-                                text: "DELETE"
-                                onClicked: { deleteConfirm.target = modelData.name; deleteConfirm.label = modelData.label; deleteConfirm.open() }
-                                background: Rectangle { radius: 8; color: "#351e2a"; border.color: "#9b405f" }
-                                contentItem: Text { text: parent.text; color: "#ff8aac"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                            }
-                        }
-                        Text {
-                            visible: modelData.renders.length === 0
-                            text: "No videos rendered from this song yet."
-                            color: root.muted
-                            font.pixelSize: 10
-                        }
-                        Repeater {
-                            model: modelData.renders
-                            delegate: Rectangle {
-                                Layout.fillWidth: true
-                                height: 40
-                                radius: 8
-                                color: "#141426"
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 8
-                                    spacing: 8
-                                    Text { Layout.fillWidth: true; color: root.text; font.pixelSize: 11; elide: Text.ElideRight; text: modelData.styleName + (modelData.seed !== "" ? "  ·  seed " + modelData.seed : "") }
-                                    Text { color: root.muted; font.pixelSize: 9; text: modelData.date + (modelData.size !== "" ? "  ·  " + modelData.size : "") + (modelData.exists ? "" : "  ·  not rendered") }
-                                    Button {
-                                        visible: modelData.exists
-                                        text: "WATCH"
-                                        onClicked: { root.previewPath = modelData.output; root.fromHistory = true; historyDialog.close(); videoPreview.open() }
-                                        background: Rectangle { radius: 7; color: "#18333a"; border.color: "#31535e" }
-                                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                                    }
-                                    Button {
-                                        enabled: !backend.busy
-                                        text: modelData.exists ? "RE-RENDER" : "RENDER"
-                                        onClicked: {
-                                            root.finishedPath = ""
-                                            root.lastLog = ""
-                                            root.showLog = true
-                                            historyDialog.close()
-                                            backend.start({ resumeProject: modelData.project, workers: workersSpin.value })
-                                        }
-                                        background: Rectangle { radius: 7; color: "#282442"; border.color: "#4b3972" }
-                                        contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }

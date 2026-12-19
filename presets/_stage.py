@@ -5,7 +5,8 @@ from presets._rand import JS as RJS
 
 JS = RJS + r"""
 const U=Math.min(W,H)/1080, TALL=H>W;
-const opt=(key,list,i)=>list.includes(D.opt[key])?D.opt[key]:pick(list,i);
+window.__res={};
+const opt=(key,list,i)=>{const v=list.includes(D.opt[key])?D.opt[key]:pick(list,i); window.__res[key]=v; return v;};
 const LINES=[];
 T.forEach(k=>{
   let L=LINES[LINES.length-1];
@@ -144,7 +145,7 @@ function gapPath(t,g,cx,cy,tx,ty){
   return pts;
 }
 function stroke(c,pts,width,col){ if(pts.length<2) return; c.strokeStyle=col; c.lineWidth=width; c.lineCap='round'; c.lineJoin='round'; c.beginPath(); c.moveTo(...pts[0]); pts.forEach(q=>c.lineTo(...q)); c.stroke(); }
-const choose=(key,list,i)=>list.includes(D.opt[key])?D.opt[key]:list[Math.floor(R(i*11.7+3)*list.length)];
+const choose=(key,list,i)=>{const v=list.includes(D.opt[key])?D.opt[key]:list[Math.floor(R(i*11.7+3)*list.length)]; window.__res[key]=v; return v;};
 const FONTS={serif:"Georgia,'DejaVu Serif',serif",script:"'Segoe Script','Dancing Script','Comic Sans MS',cursive",heavy:"Impact,'Arial Black','DejaVu Sans Condensed',sans-serif",
   mono:"'DejaVu Sans Mono','Courier New',monospace",rounded:"'Trebuchet MS',Verdana,sans-serif"};
 const fontOf=def=>{const f=choose('font',['style',...Object.keys(FONTS)],21); return f==='style'?def:FONTS[f];};
