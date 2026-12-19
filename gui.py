@@ -20,6 +20,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 
 import audio_sources
 import fetcher
+import library
 import lrc_parser
 import main as app
 import styles
@@ -81,72 +82,14 @@ class RenderWorker(QObject):
     def _make_project(self):
         self.report_progress("Preparing project", -1)
         c = self.config
-        source = c.get("source", "lookup")
-        lyrics_dir = Path(app.LYRICS_DIR)
-        lyrics_dir.mkdir(parents=True, exist_ok=True)
         title = (c.get("projectName") or "").strip()
         if title.lower().endswith(".mp4"):
             title = title[:-4]
         base_title = app.safe_name(title) if title else ""
 
-        if source == "lookup":
-            lyric_path, _ = fetcher.fetch_lyrics(c.get("songTitle", "").strip(),
-                                                 c.get("artist", "").strip(),
-                                                 save_dir=str(lyrics_dir),
-                                                 progress_callback=self.report_progress)
-            if not lyric_path:
-                raise RuntimeError("Couldn't find timed lyrics or alignable LRCLIB lyrics for that song.")
-            lyric_path = Path(lyric_path)
-            base_title = base_title or app.safe_name(c.get("songTitle", "") or "lyric_video")
-        elif source == "lrc":
-            lyric_path = Path(c.get("lrcPath", "")).expanduser()
-            if not lyric_path.is_file():
-                raise ValueError("Choose an existing .lrc file.")
-            base_title = base_title or app.safe_name(lyric_path.stem)
-        else:
-            audio_path = c.get("audioPath", "")
-            lyrics_path = Path(c.get("lyricsPath", "")).expanduser()
-            if source == "youtube":
-                with tempfile.TemporaryDirectory(prefix="lrcvid_gui_audio_") as work:
-                    audio_path, video_title = audio_sources.download_youtube_audio(
-                        c.get("youtubeUrl", ""), work, progress_callback=self.report_progress)
-                    if not audio_path:
-                        raise RuntimeError("Could not download audio from that video.")
-                    base_title = base_title or app.safe_name(video_title or "youtube_song")
-                    lyrics_language = None
-                    own_path = c.get("youtubeLrcPath", "").strip()
-                    found = None
-                    if not own_path:
-                        found = fetcher.fetch_lrclib_lyrics(
-                            c.get("youtubeSongTitle", "").strip(), c.get("youtubeArtist", "").strip(),
-                            progress_callback=self.report_progress)
-                    if found:
-                        lyrics_text, lyrics_language = found
-                    else:
-                        own = Path(own_path).expanduser()
-                        if not own_path or not own.is_file():
-                            raise RuntimeError("LRCLIB has no lyrics for that title and artist. "
-                                               "Choose your own .lrc or .txt lyrics file under the YouTube link and run again.")
-                        lyrics_text = audio_sources.strip_timestamps(own.read_text(encoding="utf-8", errors="replace"))
-                        if not lyrics_text.strip():
-                            raise ValueError("The chosen lyrics file has no lyric lines.")
-                    generated = audio_sources.align_audio(audio_path, work, lyrics_text=lyrics_text,
-                                                          language=lyrics_language, vocals=True,
-                                                          progress_callback=self.report_progress)
-                    lyric_path = lyrics_dir / f"{base_title}.lrc"
-                    shutil.copyfile(generated, lyric_path)
-            else:
-                if not Path(audio_path).is_file():
-                    raise ValueError("Choose a local audio file.")
-                base_title = base_title or app.safe_name(Path(audio_path).stem)
-                if not lyrics_path.is_file():
-                    raise ValueError("Choose a plain text lyrics file (one lyric line per line).")
-                with tempfile.TemporaryDirectory(prefix="lrcvid_gui_align_") as work:
-                    generated = audio_sources.align_audio(audio_path, work, lyrics_file=lyrics_path,
-                                                          vocals=True,
-                                                          progress_callback=self.report_progress)
-                    lyric_path = lyrics_dir / f"{base_title}.lrc"
-                    shutil.copyfile(generated, lyric_path)
+        song, lyric_path, found_title = library.prepare_song(
+            c, progress=self.report_progress, force=bool(c.get("forceFresh")))
+        base_title = base_title or found_title
 
         lines, word_synced = lrc_parser.parse_lrc(str(lyric_path))
         self.report_progress("Building video project", 100)
@@ -187,9 +130,9 @@ class RenderWorker(QObject):
         name = base_title
         if style.get("edit"):
             name = f"{base_title}_s{re.sub(r'[^A-Za-z0-9_-]+', '_', str(style.get('_seed')))}"
-        output_path = os.path.join(app.OUTPUT_DIR, f"{name}.mp4")
+        output_path = library.render_paths(song, name)[1]
         return {
-            "title": name, "base_title": base_title, "pick": pick,
+            "folder": song.name, "title": name, "base_title": base_title, "pick": pick,
             "lrc_path": str(Path(lyric_path).resolve()), "word_synced": word_synced,
             "lines": [line.to_dict() for line in lines], "style": style,
             "width": int(c.get("width", 1920)), "height": int(c.get("height", 1080)),
@@ -204,6 +147,7 @@ class GuiBridge(QObject):
     progressChanged = Signal()
     pauseChanged = Signal()
     templatesChanged = Signal()
+    historyChanged = Signal()
     logChanged = Signal()
     logMessage = Signal(str)
     completed = Signal(str)
@@ -267,6 +211,32 @@ class GuiBridge(QObject):
                 previews.append({"kind": "classic", "name": name,
                                  "source": QUrl.fromLocalFile(str(path)).toString()})
         return previews
+
+    @Property("QVariantList", notify=historyChanged)
+    def historySongs(self):
+        return library.list_songs()
+
+    @Property("QVariantList", notify=historyChanged)
+    def librarySongs(self):
+        return library.usable_songs()
+
+    @Slot()
+    def refreshHistory(self):
+        self.historyChanged.emit()
+
+    @Slot(str)
+    def openFolder(self, path):
+        if path and Path(path).exists():
+            from PySide6.QtCore import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    @Slot(str, result=bool)
+    def deleteSong(self, name):
+        if self._busy:
+            return False
+        ok = library.delete_song(name)
+        self.historyChanged.emit()
+        return ok
 
     @Property(str, notify=logChanged)
     def logText(self):
@@ -354,7 +324,8 @@ class GuiBridge(QObject):
     @Slot(int)
     def resumeProject(self, workers=1):
         path, _ = QFileDialog.getOpenFileName(
-            None, "Resume a saved lyric video project", app.PROJECTS_DIR,
+            None, "Resume a saved lyric video project",
+            library.LIBRARY_DIR if os.path.isdir(library.LIBRARY_DIR) else app.PROJECTS_DIR,
             "LRCVID projects (*.json);;All files (*)")
         if path:
             self.start({"resumeProject": path, "workers": workers})
@@ -434,9 +405,13 @@ class GuiBridge(QObject):
         if config.get("source") == "youtube" and (
                 not config.get("youtubeUrl", "").strip()
                 or (not config.get("youtubeLrcPath", "").strip()
+                    and not library.has_cached_youtube(config["youtubeUrl"])
                     and (not config.get("youtubeSongTitle", "").strip()
                          or not config.get("youtubeArtist", "").strip()))):
             self._show_failure("Enter the YouTube link plus song title and artist, or choose your own lyrics file.")
+            return
+        if config.get("source") == "library" and not config.get("librarySong"):
+            self._show_failure("Choose a saved song first.")
             return
         self._busy = True
         self.clearLog()
@@ -468,6 +443,7 @@ class GuiBridge(QObject):
         self.control = None
         self._status = "Render complete"
         self.setProgress("Complete", 100)
+        self.historyChanged.emit()
         self.busyChanged.emit()
         self.statusChanged.emit()
         self.completed.emit(path)
@@ -481,6 +457,7 @@ class GuiBridge(QObject):
         self.control = None
         self._status = "Something needs attention"
         self.setProgress("Failed", 0)
+        self.historyChanged.emit()
         self.busyChanged.emit()
         self.statusChanged.emit()
         self.failed.emit(message)

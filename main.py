@@ -36,6 +36,7 @@ import styles
 import renderer
 import fetcher
 import audio_sources
+import library
 
 PROJECTS_DIR = os.path.join(os.path.dirname(__file__), "projects")
 OUTPUT_DIR = os.path.join(os.path.dirname(__file__), "output")
@@ -137,75 +138,54 @@ def safe_name(s):
 
 
 def get_lyrics_interactive():
-    """Returns (lrc_path, default project name)."""
-    source = ask_choice(
-        "Where should the song come from?",
-        ["find from song name + artist (original version)",
-         "from a YouTube link (a specific version: cover, sped up, slowed...)",
-         "from a local audio file (mp3, m4a...)",
-         "I already have a .lrc file"],
-        default="find from song name + artist (original version)",
-    )
+    """Returns (song, lrc_path, default project name). Everything slow is saved in library/<song>/."""
+    saved = library.usable_songs()
+    choices = ["find from song name + artist (original version)",
+               "from a YouTube link (a specific version: cover, sped up, slowed...)",
+               "from a local audio file (mp3, m4a...)",
+               "I already have a .lrc file"]
+    if saved:
+        choices.append("a song I already did (saved in library/)")
+    source = ask_choice("Where should the song come from?", choices, default=choices[0])
+
+    c = {"vocals": True}
+    force = False
 
     if source.startswith("find"):
-        song_title = ask("Song title")
-        artist = ask("Artist")
-        lrc_path, _ = fetcher.fetch_lyrics(song_title, artist)
-        if lrc_path is None:
-            print("  Couldn't find lyrics automatically for that song/artist. "
-                  "Double-check spelling, or use a YouTube link / local file instead.")
-            sys.exit(1)
-        return lrc_path, safe_name(song_title)
+        c.update(source="lookup", songTitle=ask("Song title"), artist=ask("Artist"))
 
-    if source.startswith("I already"):
-        lrc_path = clean_path(ask("Path to .lrc file"))
-        if not os.path.exists(lrc_path):
+    elif source.startswith("a song I already"):
+        labels = [s["label"] for s in saved]
+        pick = ask_choice("Pick a saved song", labels, default=labels[0])
+        c.update(source="library", librarySong=saved[labels.index(pick)]["name"])
+
+    elif source.startswith("I already"):
+        while True:
+            lrc_path = clean_path(ask("Path to .lrc file"))
+            if os.path.exists(lrc_path):
+                break
             print(f"  ! File not found: {lrc_path}")
-            sys.exit(1)
-        return lrc_path, safe_name(os.path.splitext(os.path.basename(lrc_path))[0])
+        c.update(source="lrc", lrcPath=lrc_path)
 
-    # ---- audio-based: the words get aligned to THIS exact audio ----
-    work = tempfile.mkdtemp(prefix="lrcvid_audio_")
-    if source.startswith("from a YouTube"):
+    elif source.startswith("from a YouTube"):
         url = ask("YouTube link")
-        print("  Downloading audio...")
-        audio, yt_title = audio_sources.download_youtube_audio(url, work)
-        if audio is None:
-            sys.exit(1)
-        default_title = safe_name(yt_title or "youtube_song")
-    else:
-        path = clean_path(ask("Path to the audio file"))
-        if not os.path.isfile(path):
-            print(f"  ! File not found: {path}")
-            sys.exit(1)
-        audio = path
-        default_title = safe_name(os.path.splitext(os.path.basename(path))[0])
+        c.update(source="youtube", youtubeUrl=url)
+        cached = library.has_cached_youtube(url)
+        if cached and not ask("You already did this video. Use the saved lyrics and audio? (y/n)",
+                              default="y").lower().startswith("y"):
+            force = True
+        if force or not cached:
+            c.update(youtubeSongTitle=ask("Song title"), youtubeArtist=ask("Artist"))
+            c["vocals"] = ask("Separate the vocals first with Demucs? Slower but more accurate (y/n)",
+                              default="y").lower().startswith("y")
 
-    lyrics_text = lyrics_file = language = None
-    model = "small"
-    if source.startswith("from a YouTube"):
-        # This route deliberately uses LRCLIB alone: its line lyrics are aligned
-        # against the exact downloaded version instead of transcribing new words.
-        song_title = ask("Song title", default=yt_title or "")
-        artist = ask("Artist")
-        found = fetcher.fetch_lrclib_lyrics(song_title, artist)
-        if found:
-            lyrics_text, language = found
-            print(f"  Found LRCLIB lyrics ({len(lyrics_text.splitlines())} lines).")
-        else:
-            print("  Couldn't find lyrics on LRCLIB for that song/artist.")
-            while True:
-                own = clean_path(ask("Path to a .lrc (or .txt) lyrics file to align to this audio"))
-                if os.path.isfile(own):
-                    break
-                print(f"  ! File not found: {own}")
-            with open(own, encoding="utf-8", errors="replace") as f:
-                lyrics_text = audio_sources.strip_timestamps(f.read())
-            if not lyrics_text.strip():
-                print("  ! That file has no lyric lines.")
-                sys.exit(1)
-            print(f"  Using your lyrics file ({len(lyrics_text.splitlines())} lines); Whisper will align it to the audio.")
     else:
+        while True:
+            path = clean_path(ask("Path to the audio file"))
+            if os.path.isfile(path):
+                break
+            print(f"  ! File not found: {path}")
+        c.update(source="audio", audioPath=path)
         while True:
             how = ask_choice(
                 "Where should the lyric words come from?",
@@ -217,34 +197,43 @@ def get_lyrics_interactive():
             if how.startswith("find"):
                 t = ask("Song title")
                 a = ask("Artist")
-                lyrics_text = audio_sources.lyrics_text_online(t, a)
-                if lyrics_text:
-                    print(f"  Found the lyrics text ({len(lyrics_text.splitlines())} lines).")
+                text = audio_sources.lyrics_text_online(t, a)
+                if text:
+                    print(f"  Found the lyrics text ({len(text.splitlines())} lines).")
+                    c["lyricsText"] = text
                     break
                 print("  Couldn't find the lyrics text online - pick another way.")
             elif how.startswith("my own"):
                 lyrics_file = clean_path(ask("Path to your lyrics .txt file (one lyric line per line)"))
                 if os.path.isfile(lyrics_file):
+                    c["lyricsPath"] = lyrics_file
                     break
                 print(f"  ! File not found: {lyrics_file}")
             else:
-                model = ask("Whisper model: tiny / base / small / medium", default="small")
+                c["whisperModel"] = ask("Whisper model: tiny / base / small / medium", default="small")
                 break
-    vocals = ask("Separate the vocals first with Demucs? Slower but more accurate (y/n)",
-                 default="y").lower().startswith("y")
+        c["vocals"] = ask("Separate the vocals first with Demucs? Slower but more accurate (y/n)",
+                          default="y").lower().startswith("y")
 
-    print("\n  Aligning words to the audio - this can take several minutes on CPU...")
-    try:
-        lrc_tmp = audio_sources.align_audio(audio, work, lyrics_text=lyrics_text, lyrics_file=lyrics_file,
-                                            language=language, model=model, vocals=vocals)
-    except Exception as e:
-        print(f"  Alignment failed: {e}")
-        sys.exit(1)
-    os.makedirs(LYRICS_DIR, exist_ok=True)
-    lrc_path = os.path.join(LYRICS_DIR, f"{default_title}.lrc")
-    shutil.copy(str(lrc_tmp), lrc_path)
-    print(f"  Lyrics timing saved -> {lrc_path}")
-    return lrc_path, default_title
+    while True:
+        try:
+            if c["source"] in ("youtube", "audio"):
+                print("\n  Aligning words to the audio - this can take several minutes on CPU...")
+            song, lrc_path, base = library.prepare_song(c, force=force)
+            break
+        except library.NeedsLyricsFile as e:
+            print(f"  {e.args[0].split(' Choose')[0]}")
+            while True:
+                own = clean_path(ask("Path to a .lrc (or .txt) lyrics file to align to this audio"))
+                if os.path.isfile(own):
+                    break
+                print(f"  ! File not found: {own}")
+            c["youtubeLrcPath"] = own
+        except Exception as e:
+            print(f"  ! {e}")
+            sys.exit(1)
+    print(f"  Song folder: {song.dir}")
+    return song, lrc_path, base
 
 
 def interactive_config(workers=None):
@@ -252,12 +241,12 @@ def interactive_config(workers=None):
     print("  lrcvid  -  interactive setup")
     print(f"{'='*60}\n")
 
-    lrc_path, default_title = get_lyrics_interactive()
+    song, lrc_path, default_title = get_lyrics_interactive()
 
     # Re-parse from disk either way - this is the single source of truth for
     # whether word-level timing is actually usable (fetcher's own flag is
     # just a hint for its log messages).
-    lines, word_synced = lrc_parser.parse_lrc(lrc_path)
+    lines, word_synced = lrc_parser.parse_lrc(str(lrc_path))
     if word_synced:
         print(f"  Found WORD-LEVEL timing ({len(lines)} lines). Full kinetic word-by-word available.")
     else:
@@ -277,13 +266,14 @@ def interactive_config(workers=None):
     base_title = title
     if style.get("edit"):   # one file per seed, so re-rolls never overwrite each other
         title = f"{base_title}_s{re.sub(r'[^A-Za-z0-9_-]+', '_', str(style.get('_seed')))}"
-    output_path = os.path.join(OUTPUT_DIR, f"{title}.mp4")
+    output_path = library.render_paths(song, title)[1]
 
     project = {
+        "folder": song.name,
         "title": title,
         "base_title": base_title,
         "pick": pick,
-        "lrc_path": os.path.abspath(lrc_path),
+        "lrc_path": os.path.abspath(str(lrc_path)),
         "word_synced": word_synced,
         "lines": [l.to_dict() for l in lines],
         "style": style,
@@ -297,10 +287,15 @@ def interactive_config(workers=None):
 
 
 def save_project(project):
-    os.makedirs(PROJECTS_DIR, exist_ok=True)
-    path = os.path.join(PROJECTS_DIR, f"{project['title']}.json")
+    song = library.project_folder(project)
+    if song:
+        path = library.render_paths(song, project["title"])[0]
+    else:
+        os.makedirs(PROJECTS_DIR, exist_ok=True)
+        path = os.path.join(PROJECTS_DIR, f"{project['title']}.json")
     with open(path, "w") as f:
         json.dump(project, f, indent=2)
+    library.record_render(project, path)
     print(f"  Project saved -> {path}  (reuse with: --edit {path})")
     return path
 
@@ -360,7 +355,9 @@ def post_render_loop(project, watch=False, watch_every=3):
         project = dict(project)
         project["style"] = style
         project["title"] = f"{project['base_title']}_s{re.sub(r'[^A-Za-z0-9_-]+', '_', str(seed))}"
-        project["output"] = os.path.join(OUTPUT_DIR, f"{project['title']}.mp4")
+        song = library.project_folder(project)
+        project["output"] = (library.render_paths(song, project["title"])[1] if song
+                             else os.path.join(OUTPUT_DIR, f"{project['title']}.mp4"))
         save_project(project)
         run_render(project, watch, watch_every)
 

@@ -27,10 +27,19 @@ ApplicationWindow {
     property string lastLog: ""
     property bool showLog: false
     property string finishedPath: ""
+    property string previewPath: ""
+    property bool fromHistory: false
     property int sourceIndex: 0
     property bool pageShown: false
     property real marqueePosition: 0
     property var fxSelections: ({})
+
+    function useSavedSong(name) {
+        sourceBox.currentIndex = 4
+        for (let i = 0; i < backend.librarySongs.length; ++i)
+            if (backend.librarySongs[i].name === name) savedSongBox.currentIndex = i
+        historyDialog.close()
+    }
 
     readonly property color panel: "#121222"
     readonly property color panelRaised: "#19192d"
@@ -218,10 +227,15 @@ ApplicationWindow {
                 }
                 Rectangle {
                     Layout.fillWidth: true; height: 46; radius: 13
-                    color: "transparent"
+                    color: historyHover.containsMouse ? "#1a1a2e" : "transparent"
                     RowLayout { anchors.fill: parent; anchors.leftMargin: 12; spacing: 10
                         Text { text: "▧"; color: root.cyan; font.pixelSize: 16 }
-                        Text { text: "Projects"; color: root.muted; font.pixelSize: 12 }
+                        Text { text: "History"; color: root.muted; font.pixelSize: 12 }
+                    }
+                    MouseArea {
+                        id: historyHover
+                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: historyDialog.open()
                     }
                 }
                 Rectangle {
@@ -304,7 +318,7 @@ ApplicationWindow {
                             ComboBox {
                                 id: sourceBox
                                 Layout.fillWidth: true
-                                model: ["Find song lyrics automatically", "Use an existing timed .lrc", "Align a local audio file", "Align audio from a YouTube link"]
+                                model: ["Find song lyrics automatically", "Use an existing timed .lrc", "Align a local audio file", "Align audio from a YouTube link", "Use a saved song"]
                                 onCurrentIndexChanged: root.sourceIndex = currentIndex
                                 contentItem: Text { leftPadding: 12; verticalAlignment: Text.AlignVCenter; text: sourceBox.displayText; color: root.text; font.pixelSize: 12 }
                                 background: Rectangle { radius: 10; color: root.panelRaised; border.color: root.border }
@@ -358,6 +372,22 @@ ApplicationWindow {
                                 }
                             }
 
+                            ComboBox {
+                                id: savedSongBox
+                                Layout.fillWidth: true
+                                visible: root.sourceIndex === 4
+                                model: backend.librarySongs
+                                textRole: "label"
+                                displayText: count === 0 ? "No saved songs yet" : currentText
+                                contentItem: Text { leftPadding: 12; verticalAlignment: Text.AlignVCenter; text: savedSongBox.displayText; color: root.text; font.pixelSize: 12; elide: Text.ElideRight }
+                                background: Rectangle { radius: 10; color: root.panelRaised; border.color: root.border }
+                                delegate: ItemDelegate {
+                                    width: savedSongBox.width
+                                    contentItem: Text { text: modelData.label; color: root.text; font.pixelSize: 12; elide: Text.ElideRight }
+                                    background: Rectangle { color: highlighted ? "#282644" : root.panelRaised }
+                                }
+                            }
+
                             ColumnLayout { Layout.fillWidth: true; spacing: 9; visible: root.sourceIndex === 3
                                 TextField { id: youtubeUrl; Layout.fillWidth: true; placeholderText: "Paste a YouTube link"; palette.text: root.text; palette.placeholderText: "#696985"; background: Rectangle { radius: 9; color: root.panelRaised; border.color: root.border } }
                                 RowLayout { Layout.fillWidth: true; spacing: 9
@@ -378,7 +408,13 @@ ApplicationWindow {
                                     }
                                 }
                             }
-                            Text { text: root.sourceIndex === 3 ? "YouTube uses LRCLIB line lyrics, aligns them to the downloaded audio, and displays lyrics in Roman letters." : (root.sourceIndex === 2 ? "Known lyrics are aligned to this audio and displayed in Roman letters." : "Automatic song lookup tries word-timed sources, then aligns LRCLIB lyrics when needed. Indic lyrics are displayed in Roman letters."); color: "#8886a5"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                            CheckBox {
+                                id: forceFresh
+                                visible: root.sourceIndex !== 1 && root.sourceIndex !== 4
+                                text: "Redo the lyrics lookup and alignment (ignore what is saved)"
+                                contentItem: Text { leftPadding: forceFresh.indicator.width + 8; text: forceFresh.text; color: root.muted; font.pixelSize: 10; verticalAlignment: Text.AlignVCenter }
+                            }
+                            Text { text: root.sourceIndex === 4 ? "Reuses the saved lyrics and timing, so only the video render runs. Pick a new style or seed below." : root.sourceIndex === 3 ? "YouTube uses LRCLIB line lyrics, aligns them to the downloaded audio, and displays lyrics in Roman letters." : (root.sourceIndex === 2 ? "Known lyrics are aligned to this audio and displayed in Roman letters." : "Automatic song lookup tries word-timed sources, then aligns LRCLIB lyrics when needed. Indic lyrics are displayed in Roman letters."); color: "#8886a5"; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                         }
                     }
 
@@ -627,7 +663,9 @@ ApplicationWindow {
                                         root.lastLog = ""
                                         root.showLog = true
                                         backend.start({
-                                            source: ["lookup", "lrc", "audio", "youtube"][root.sourceIndex],
+                                            source: ["lookup", "lrc", "audio", "youtube", "library"][root.sourceIndex],
+                                            librarySong: backend.librarySongs.length > 0 && savedSongBox.currentIndex >= 0 ? backend.librarySongs[savedSongBox.currentIndex].name : "",
+                                            forceFresh: forceFresh.checked,
                                             songTitle: songTitle.text, artist: artist.text,
                                             lrcPath: root.lrcPath, audioPath: root.audioPath,
                                             lyricsPath: root.lyricsPath, youtubeUrl: youtubeUrl.text,
@@ -695,7 +733,7 @@ ApplicationWindow {
                     RowLayout { Layout.fillWidth: true; visible: root.finishedPath !== ""
                         Text { Layout.fillWidth: true; text: "Saved: " + root.finishedPath; color: root.cyan; font.pixelSize: 10; elide: Text.ElideMiddle }
                         Button {
-                            text: "Watch video"; onClicked: videoPreview.open()
+                            text: "Watch video"; onClicked: { root.fromHistory = false; root.previewPath = root.finishedPath; videoPreview.open() }
                             background: Rectangle { radius: 8; color: "#18333a" }
                             contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 10 }
                         }
@@ -751,7 +789,8 @@ ApplicationWindow {
         onOpened: videoPlayer.play()
         onClosed: {
             videoPlayer.stop()
-            if (root.finishedPath !== "") templatePrompt.open()
+            if (!root.fromHistory && root.finishedPath !== "") templatePrompt.open()
+            root.fromHistory = false
         }
         background: Rectangle { radius: 18; color: "#10101d"; border.color: "#45365e" }
         contentItem: ColumnLayout {
@@ -765,7 +804,7 @@ ApplicationWindow {
                 VideoOutput { id: videoOutput; anchors.fill: parent; fillMode: VideoOutput.PreserveAspectFit }
                 MediaPlayer {
                     id: videoPlayer
-                    source: backend.fileUrl(root.finishedPath)
+                    source: backend.fileUrl(root.previewPath)
                     videoOutput: videoOutput
                     audioOutput: AudioOutput {}
                     onErrorOccurred: function(error, errorString) { root.lastLog = errorString }
@@ -846,6 +885,156 @@ ApplicationWindow {
         onOpened: {
             templateNameField.text = ""
             templateStatus.text = ""
+        }
+    }
+
+    Dialog {
+        id: deleteConfirm
+        property string target: ""
+        property string label: ""
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        width: 420
+        title: "Delete this song?"
+        standardButtons: Dialog.NoButton
+        background: Rectangle { radius: 16; color: "#121222"; border.color: "#8c3b58" }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.text; text: "This removes " + deleteConfirm.label + " and its saved lyrics, audio and every video rendered from it. It cannot be undone." }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button { text: "Keep it"; onClicked: deleteConfirm.close() }
+                Button { text: "Delete"; onClicked: { backend.deleteSong(deleteConfirm.target); deleteConfirm.close() } }
+            }
+        }
+    }
+
+    Dialog {
+        id: historyDialog
+        modal: true
+        focus: true
+        x: (root.width - width) / 2
+        y: (root.height - height) / 2
+        width: Math.min(root.width - 36, 860)
+        height: Math.min(root.height - 36, 680)
+        title: "History"
+        standardButtons: Dialog.Close
+        onOpened: backend.refreshHistory()
+        background: Rectangle { radius: 16; color: "#10101d"; border.color: root.border }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                visible: backend.historySongs.length === 0
+                wrapMode: Text.WordWrap
+                color: root.muted
+                font.pixelSize: 12
+                text: "Nothing here yet. Every song you make a video for is saved with its lyrics, audio and renders, so a new edit never repeats the slow steps."
+            }
+            ListView {
+                id: historyList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 10
+                model: backend.historySongs
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Rectangle {
+                    width: historyList.width - 12
+                    height: songColumn.implicitHeight + 24
+                    radius: 12
+                    color: "#19192d"
+                    border.color: root.border
+                    ColumnLayout {
+                        id: songColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { Layout.fillWidth: true; text: modelData.label; color: root.text; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight }
+                                Text {
+                                    Layout.fillWidth: true
+                                    color: root.muted
+                                    font.pixelSize: 9
+                                    elide: Text.ElideRight
+                                    text: modelData.updated + (modelData.hasAudio ? "  ·  audio saved" : "") + (modelData.source !== "" ? "  ·  lyrics: " + modelData.source : "")
+                                }
+                            }
+                            Button {
+                                visible: modelData.hasLyrics
+                                text: "NEW EDIT"
+                                onClicked: root.useSavedSong(modelData.name)
+                                background: Rectangle { radius: 8; color: "#282442"; border.color: "#4b3972" }
+                                contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                            Button {
+                                text: "FOLDER"
+                                onClicked: backend.openFolder(modelData.folder)
+                                background: Rectangle { radius: 8; color: "#18333a"; border.color: "#31535e" }
+                                contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                            Button {
+                                enabled: !backend.busy
+                                text: "DELETE"
+                                onClicked: { deleteConfirm.target = modelData.name; deleteConfirm.label = modelData.label; deleteConfirm.open() }
+                                background: Rectangle { radius: 8; color: "#351e2a"; border.color: "#9b405f" }
+                                contentItem: Text { text: parent.text; color: "#ff8aac"; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            }
+                        }
+                        Text {
+                            visible: modelData.renders.length === 0
+                            text: "No videos rendered from this song yet."
+                            color: root.muted
+                            font.pixelSize: 10
+                        }
+                        Repeater {
+                            model: modelData.renders
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                height: 40
+                                radius: 8
+                                color: "#141426"
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 8
+                                    spacing: 8
+                                    Text { Layout.fillWidth: true; color: root.text; font.pixelSize: 11; elide: Text.ElideRight; text: modelData.styleName + (modelData.seed !== "" ? "  ·  seed " + modelData.seed : "") }
+                                    Text { color: root.muted; font.pixelSize: 9; text: modelData.date + (modelData.size !== "" ? "  ·  " + modelData.size : "") + (modelData.exists ? "" : "  ·  not rendered") }
+                                    Button {
+                                        visible: modelData.exists
+                                        text: "WATCH"
+                                        onClicked: { root.previewPath = modelData.output; root.fromHistory = true; historyDialog.close(); videoPreview.open() }
+                                        background: Rectangle { radius: 7; color: "#18333a"; border.color: "#31535e" }
+                                        contentItem: Text { text: parent.text; color: root.cyan; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    }
+                                    Button {
+                                        enabled: !backend.busy
+                                        text: modelData.exists ? "RE-RENDER" : "RENDER"
+                                        onClicked: {
+                                            root.finishedPath = ""
+                                            root.lastLog = ""
+                                            root.showLog = true
+                                            historyDialog.close()
+                                            backend.start({ resumeProject: modelData.project, workers: workersSpin.value })
+                                        }
+                                        background: Rectangle { radius: 7; color: "#282442"; border.color: "#4b3972" }
+                                        contentItem: Text { text: parent.text; color: root.violet; font.pixelSize: 9; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
